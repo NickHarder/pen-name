@@ -27,7 +27,7 @@ export const TELLS_STYLESHEET = `
 .honesty { color: var(--muted); font-size: 12px; margin: 0; }
 .group { display: grid; gap: 6px; }
 .group-name {
-  margin: 6px 0 0; font-size: 11px; font-weight: 700; letter-spacing: 0.04em;
+  margin: 6px 0 0; padding: 0; border: 0; font-size: 11px; font-weight: 700; letter-spacing: 0.04em;
   text-transform: uppercase; color: var(--muted);
 }
 .tells { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
@@ -44,13 +44,13 @@ export const TELLS_STYLESHEET = `
 }
 .fix {
   justify-self: start; margin-top: 4px; max-width: 100%; overflow-wrap: anywhere; text-align: left;
-  border-radius: 14px; padding: 2px 10px; border: 1px solid var(--accent);
+  min-height: 24px; border-radius: 14px; padding: 2px 10px; border: 1px solid var(--accent);
   background: transparent; color: var(--accent); font-size: 12px;
 }
 .fix:hover { background: var(--tint); }
 .empty { color: var(--muted); margin: 0; }
 .primary, .secondary {
-  border-radius: 16px; padding: 5px 12px; border: 1px solid var(--accent);
+  min-height: 28px; border-radius: 16px; padding: 5px 12px; border: 1px solid var(--accent);
 }
 .primary { background: var(--accent); color: var(--on-accent); }
 .secondary { background: transparent; color: var(--accent); }

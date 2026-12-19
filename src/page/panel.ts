@@ -33,6 +33,10 @@ const PANEL_STYLESHEET = `
   font-size: 18px; line-height: 1; padding: 2px 6px; border-radius: 6px;
 }
 .body { overflow: auto; padding: 10px 14px; display: grid; gap: 10px; }
+.visually-hidden {
+  position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap;
+}
+.close { min-width: 28px; min-height: 28px; }
 .actions { display: flex; flex-wrap: wrap; gap: 8px; padding: 10px 14px 12px; border-top: 1px solid var(--hairline); }
 `;
 
@@ -64,6 +68,8 @@ export class Panel {
   private readonly root: ShadowRoot;
   private readonly body: HTMLElement;
   private readonly actions: HTMLElement;
+  private readonly announcer: HTMLElement;
+  private readonly panel: HTMLElement;
   private composer: Composer | null = null;
   private check: WritingCheck | null = null;
   private recheckTimer: ReturnType<typeof setTimeout> | undefined;
@@ -86,10 +92,27 @@ export class Panel {
     const style = makeElement(document, "style", { text: TELLS_STYLESHEET + PANEL_STYLESHEET });
     this.body = makeElement(document, "div", { className: "body" });
     this.actions = makeElement(document, "div", { className: "actions" });
+    // One live region that stays, so a screen reader hears the new count, not the whole panel.
+    this.announcer = makeElement(document, "div", {
+      className: "visually-hidden",
+      attributes: { role: "status", "aria-live": "polite" },
+    });
+    const keysHelp = makeElement(document, "p", {
+      className: "visually-hidden",
+      text: "Press the Pen Name shortcut again to move between this panel and your post. Escape closes it.",
+      attributes: { id: "pen-name-keys" },
+    });
     const panel = makeElement(
       document,
       "div",
-      { className: "pen-name panel", attributes: { role: "dialog", "aria-label": "Pen Name" } },
+      {
+        className: "pen-name panel",
+        attributes: {
+          role: "dialog",
+          "aria-label": "Pen Name",
+          "aria-describedby": "pen-name-keys",
+        },
+      },
       [
         makeElement(document, "div", { className: "brand" }, [
           makeIcon(document, 20),
@@ -101,11 +124,40 @@ export class Panel {
             onClick: () => this.close(),
           }),
         ]),
+        keysHelp,
+        this.announcer,
         this.body,
         this.actions,
       ],
     );
+    this.panel = panel;
     this.root.append(style, panel);
+  }
+
+  /** Whether the keyboard focus is in the panel. */
+  hasFocus(): boolean {
+    return this.isOpen() && this.document.activeElement === this.host;
+  }
+
+  /** The box the panel checks, if it is still on the page. */
+  currentComposer(): Composer | null {
+    return this.composer?.isConnected ? this.composer : null;
+  }
+
+  /** Move the keyboard focus into the panel, to its first button. */
+  focusPanel(): void {
+    // "Fix all" first, else the first fix, else Close; `querySelector` with a list would take
+    // whichever comes first on the page.
+    const target =
+      this.panel.querySelector<HTMLButtonElement>(".actions .primary:not([disabled])") ??
+      this.panel.querySelector<HTMLButtonElement>(".fix") ??
+      this.panel.querySelector<HTMLButtonElement>(".close");
+    target?.focus();
+  }
+
+  /** Move the keyboard focus back to the box. */
+  focusComposer(): void {
+    this.composer?.focus({ preventScroll: true });
   }
 
   /** Whether the panel is on the page. */
@@ -175,6 +227,11 @@ export class Panel {
     }
     const check = checkWriting(composerText(this.composer), this.options.checkOptions);
     this.check = check;
+    const count = check.tells.length;
+    this.announcer.textContent =
+      count === 0
+        ? "Pen Name: nothing stands out."
+        : `Pen Name: ${count} ${count === 1 ? "tell" : "tells"}.`;
     this.body.append(
       meterOf(document, check),
       makeElement(document, "p", { className: "honesty", text: HONESTY_LINE }),

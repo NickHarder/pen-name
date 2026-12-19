@@ -15,11 +15,18 @@
  * panel is in a closed shadow root, so it is read and clicked through the DevTools protocol.
  */
 import { cpSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { type BrowserContext, chromium, type Page, type Worker } from "playwright";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+
+/** axe-core's script, run in each extension page for the accessibility checks. */
+const AXE_SOURCE = readFileSync(
+  createRequire(import.meta.url).resolve("axe-core/axe.min.js"),
+  "utf8",
+);
 
 /** The built extension, which `npm run e2e` writes before this test runs. */
 const BUILT_EXTENSION_FOLDER = join(import.meta.dirname, "..", "dist");
@@ -331,4 +338,80 @@ describe("the settings", () => {
     expect(text).toContain("in your usual writing");
     await page.close();
   });
+});
+
+describe("keyboard and screen readers", () => {
+  it("moves between the box and the panel when asked again, and fixes from the keyboard", async () => {
+    const page = await pageWithDraft("/plain");
+    await openPanel(page);
+    await expect.poll(() => panelText(page)).toContain("Many tells");
+    expect(await page.evaluate(() => document.activeElement?.id)).toBe("composer");
+    await openPanel(page);
+    await expect
+      .poll(() => page.evaluate(() => document.activeElement?.hasAttribute("data-pen-name")))
+      .toBe(true);
+    await page.keyboard.press("Enter");
+    await expect.poll(() => boxText(page)).toBe("My manager in Michigan. I think I'll quit");
+    // The fix puts the focus back in the post, to go on writing.
+    expect(await page.evaluate(() => document.activeElement?.id)).toBe("composer");
+    await openPanel(page);
+    await expect
+      .poll(() => page.evaluate(() => document.activeElement?.hasAttribute("data-pen-name")))
+      .toBe(true);
+    await page.keyboard.press("Escape");
+    await expect.poll(() => panelText(page)).toBe("");
+    expect(await page.evaluate(() => document.activeElement?.id)).toBe("composer");
+    await page.close();
+  });
+
+  it("names each fix by what it fixes, and says the count in a live region", async () => {
+    const page = await pageWithDraft("/plain");
+    await openPanel(page);
+    await expect.poll(() => panelText(page)).toContain("Many tells");
+    const session = await context.newCDPSession(page);
+    const { nodes } = (await session.send("Accessibility.getFullAXTree")) as {
+      nodes: Array<{ role?: { value: string }; name?: { value: string } }>;
+    };
+    await session.detach();
+    const names = nodes
+      .filter((node) => node.role?.value === "button")
+      .map((node) => node.name?.value);
+    expect(names).toContain(
+      "Write “think”: “reckon”, heard mostly in the UK, Australia or the US South",
+    );
+    expect(names).toContain("Close");
+    const statuses = nodes
+      .filter((node) => node.role?.value === "status")
+      .map((node) => node.name?.value ?? "");
+    expect(
+      nodes.some((node) => node.role?.value === "dialog" && node.name?.value === "Pen Name"),
+    ).toBe(true);
+    expect(statuses.length).toBeGreaterThan(0);
+    await page.close();
+  });
+
+  for (const pageName of ["popup", "options", "pad", "welcome", "privacy"]) {
+    it(`has no accessibility violations axe can find on the ${pageName} page, light and dark`, async () => {
+      for (const colorScheme of ["light", "dark"] as const) {
+        const page = await context.newPage();
+        await page.emulateMedia({ colorScheme });
+        await page.goto(`chrome-extension://${extensionId}/${pageName}.html`);
+        if (pageName === "pad") await page.fill("#draft", DRAFT);
+        // Through the DevTools protocol, which the extension pages' script policy doesn't block.
+        await page.evaluate(AXE_SOURCE);
+        const violations = (await page.evaluate(async () => {
+          const axe = (
+            window as unknown as { axe: { run: () => Promise<{ violations: unknown[] }> } }
+          ).axe;
+          const result = await axe.run();
+          return result.violations.map((violation) => {
+            const { id, nodes } = violation as { id: string; nodes: Array<{ target: string[] }> };
+            return `${id}: ${nodes.map((node) => node.target.join(" ")).join(", ")}`;
+          });
+        })) as string[];
+        expect(violations, `${pageName} (${colorScheme}): ${violations.join("; ")}`).toEqual([]);
+        await page.close();
+      }
+    });
+  }
 });
