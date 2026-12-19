@@ -41,7 +41,6 @@ import {
   poppedIn,
   type StageAnimation,
   sceneShown,
-  shownBetween,
   slammedIn,
   stageSize,
   stills,
@@ -144,7 +143,11 @@ const UPRIGHT_CUT: Cut = {
 };
 
 /** The swap scene's moments, in seconds from its start in the trailer. */
-const SWAP_MOMENTS = { subtract: 0.6, after: 1.2, caption: 1.6, sub: 3.2 } as const;
+const SWAP_MOMENTS = { subtract: 0.6, after: 1.2, sub: 3.2 } as const;
+
+/** How long `flownIn` and `slammedIn` take to land, in seconds (`tools/promo-stage.ts`). */
+const FLY_IN_SECONDS = 0.5;
+const SLAM_SECONDS = 0.15;
 
 /** The music: D major, its parts on the trailer's cuts; B minor under the tells. */
 function musicPlanOf(cut: Cut): MusicPlan {
@@ -377,7 +380,9 @@ function animationsOf(cut: Cut): StageAnimation[] {
     animations.push(sceneShown(`#${sceneName}`, startSeconds, endSeconds, cut.totalSeconds));
     if (sceneName === "details") {
       const countAt = at(0.5 + ringCount * ringGap + 0.4);
-      animations.push(shownBetween("#details-question", at(0.05), countAt));
+      // The question is on screen with the post from the scene's first frame, and gives way to
+      // the answer in the same frame the answer lands.
+      animations.push(shownUntil("#details-question", startSeconds, countAt));
       for (let ringIndex = 0; ringIndex < ringCount; ringIndex += 1) {
         animations.push(
           poppedIn(`.ring-details-${ringIndex}`, at(0.5 + ringIndex * ringGap), "scale(1.25)"),
@@ -387,7 +392,7 @@ function animationsOf(cut: Cut): StageAnimation[] {
       animations.push(poppedIn("#details-sub", countAt + 0.5 * pace));
     }
     if (sceneName === "hold") {
-      animations.push(poppedIn("#hold-caption", at(0.05)));
+      animations.push(shownFrom("#hold-caption", startSeconds));
       animations.push(poppedIn("#hold-panel", at(0.4), "translateY(60px) scale(.94)"));
       HOLD_LINES.forEach((_line, lineIndex) => {
         animations.push(poppedIn(`#hold-line-${lineIndex}`, at(1.6 + lineIndex * 0.9)));
@@ -405,16 +410,18 @@ function animationsOf(cut: Cut): StageAnimation[] {
       animations.push(...subtractAnimations("swap-stroke", subtractAt, ["#swap-post"]));
       // The post with its tells is cut in two and falls; the fixed one flies in.
       animations.push(flownIn("#swap-post-after", at(SWAP_MOMENTS.after)));
-      animations.push(slammedIn("#swap-caption", at(SWAP_MOMENTS.caption)));
+      // The caption slams down in the frame the new post lands, not a frame or two either side.
+      const landsAt = at(SWAP_MOMENTS.after) + FLY_IN_SECONDS;
+      animations.push(slammedIn("#swap-caption", landsAt - SLAM_SECONDS));
       animations.push(poppedIn("#swap-sub", at(SWAP_MOMENTS.sub)));
     }
     if (sceneName === "control") {
-      animations.push(poppedIn("#control-caption", at(0.05)));
+      animations.push(shownFrom("#control-caption", startSeconds));
       animations.push(poppedIn("#control-panel", at(0.4), "translateY(60px) scale(.94)"));
       animations.push(poppedIn("#control-sub", at(1.8)));
     }
     if (sceneName === "sites") {
-      animations.push(poppedIn("#sites-caption", at(0.05)));
+      animations.push(shownFrom("#sites-caption", startSeconds));
       PLACES.forEach((_name, placeIndex) => {
         animations.push(poppedIn(`#place-${placeIndex}`, at(0.6 + placeIndex * 0.35)));
       });
@@ -425,6 +432,33 @@ function animationsOf(cut: Cut): StageAnimation[] {
     }
   }
   return animations;
+}
+
+/**
+ * Shows an element at once from a time, in the same frame as its scene: no fade, so a caption
+ * never trails the picture it goes with by a frame or two.
+ */
+function shownFrom(selector: string, atSeconds: number): StageAnimation {
+  return {
+    selector,
+    keyframes: [
+      ...(atSeconds > 0 ? [{ at: atSeconds - 0.001, opacity: 0 }] : []),
+      { at: atSeconds, opacity: 1 },
+    ],
+  };
+}
+
+/** Shows an element at once from one time and hides it at once at another. */
+function shownUntil(selector: string, startSeconds: number, endSeconds: number): StageAnimation {
+  return {
+    selector,
+    keyframes: [
+      ...(startSeconds > 0 ? [{ at: startSeconds - 0.001, opacity: 0 }] : []),
+      { at: startSeconds, opacity: 1 },
+      { at: endSeconds - 0.001, opacity: 1 },
+      { at: endSeconds, opacity: 0 },
+    ],
+  };
 }
 
 /** Save two stills of every scene of a cut. */
@@ -449,6 +483,41 @@ async function saveStills(cut: Cut, filming: Filming, stillsFolder: string): Pro
       writeFileSync(join(stillsFolder, `${cut.fileName}-${moment.name}.png`), picture);
     }
   });
+}
+
+/**
+ * When each element lands (first reaches full opacity), in frames, and the pairs that land within
+ * four frames of each other without landing together: the near misses that read as a mistake on
+ * screen. The blade's cut is left out, since its pieces are meant to follow one another.
+ */
+function auditLandings(cut: Cut): string[] {
+  const framesPerSecond = 30;
+  const landings = animationsOf(cut)
+    .filter((animation) => !/stroke|slice|^#swap-post$/.test(animation.selector))
+    .flatMap((animation) => {
+      const landing = animation.keyframes.find((keyframe) => Number(keyframe.opacity) === 1);
+      return landing ? [{ selector: animation.selector, seconds: landing.at }] : [];
+    });
+  const findings: string[] = [];
+  for (const one of landings) {
+    for (const other of landings) {
+      // Landings within a hundredth of a second are the same frame.
+      const gapFrames = (other.seconds - one.seconds) * framesPerSecond;
+      if (gapFrames > 0.3 && gapFrames <= 4) {
+        findings.push(
+          `${cut.fileName}: ${one.selector} at ${one.seconds.toFixed(2)} s, ${other.selector} ${gapFrames.toFixed(1)} frame(s) later`,
+        );
+      }
+    }
+  }
+  return findings;
+}
+
+if (process.argv.includes("--audit")) {
+  for (const cut of [TRAILER_CUT, SHORT_CUT, UPRIGHT_CUT]) {
+    console.log(auditLandings(cut).join("\n") || `${cut.fileName}: no near misses`);
+  }
+  process.exit(0);
 }
 
 for (const cut of [TRAILER_CUT, SHORT_CUT, UPRIGHT_CUT]) {
