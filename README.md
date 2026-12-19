@@ -15,6 +15,10 @@ write, wherever you post (a throwaway account, a forum, an employer review, a ti
   laughter, greetings and sign-offs, and the formats of dates, money and units. Each shows where it
   is in the post, and most have a one-click fix; "Fix all" makes every fix. It checks again as you
   type. A meter says how much the post gives away, and one line says what it can't promise.
+  Asked again while it's open, it moves the keyboard focus between the box and the panel; Esc
+  closes it; Ctrl+Z in the box undoes a fix. A live region reads out the count of tells, and
+  each fix button is named by what it fixes. The end-to-end test runs axe-core on every page of
+  the extension, light and dark.
 - **Your usual writing**: on the settings page, paste things you've written under your own name.
   Habits a post shares with them are marked and count double, and phrases of three words or more
   that both share are listed.
@@ -36,6 +40,7 @@ npm run build                                   # dist/, to load unpacked at chr
 npm run package                                 # pen-name-<version>.zip for the Web Store
 node tools/make-icons.ts                        # redraw the PNG icons from src/icons/*.svg
 node tools/make-store-images.ts                 # after a build: the store screenshots and tiles
+node tools/make-promo-videos.ts                 # after a build: the trailer, the 15-second cut and the upright short
 ```
 
 ## Layout

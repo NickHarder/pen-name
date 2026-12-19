@@ -32,7 +32,8 @@
         color: var(--ink);
         background: var(--ground);
       }
-      section {
+      main {
+        display: block;
         padding: 12px 16px;
       }
       /* The family's header: the icon and the name, over a hairline. */
@@ -106,6 +107,9 @@
         outline: 3px solid var(--ink);
         outline-offset: 2px;
       }
+      .pad-link {
+        color: var(--accent);
+      }
       #hint {
         color: var(--muted);
       }
@@ -131,12 +135,12 @@
       <img src="icons/icon-32.png" alt="" width="20" height="20" />
       <h1>Pen Name</h1>
     </header>
-    <section>
+    <main>
       <button type="button" id="check" class="check">Check what I’m writing</button>
       <p id="hint" role="status">Click in the box you’re writing in first. Or right-click it, or press <span id="shortcut">Alt+Shift+P</span>.</p>
-    </section>
+      <p><a class="pad-link" href="pad.html" target="_blank" rel="noopener">Open the writing pad</a> to check text anywhere else.</p>
+    </main>
     <footer>
-      <a href="pad.html" target="_blank" rel="noopener">Writing pad</a>
       <a href="options.html" target="_blank" rel="noopener">Settings</a>
       <a href="welcome.html" target="_blank" rel="noopener">How it works</a>
       <a href="privacy.html" target="_blank" rel="noopener">Privacy</a>

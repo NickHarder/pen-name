@@ -72,7 +72,8 @@ function tellRow(
       makeElement(document, "button", {
         className: "fix",
         text: tell.fixLabel,
-        attributes: { type: "button" },
+        // Out of context "Take it out" says nothing; the label says what it takes out.
+        attributes: { type: "button", "aria-label": `${tell.fixLabel}: ${tell.label}` },
         onClick: () => actions.onFix(tell),
       }),
     );
@@ -90,7 +91,7 @@ export function meterOf(document: Document, check: WritingCheck): HTMLElement {
     count === 0
       ? `${check.wordCount} words checked`
       : `${count} ${count === 1 ? "tell" : "tells"}${shared > 0 ? `, ${shared} also in your usual writing` : ""}`;
-  return makeElement(document, "div", { className: "meter", attributes: { role: "status" } }, [
+  return makeElement(document, "div", { className: "meter" }, [
     makeElement(document, "div", { className: "meter-row" }, [
       makeElement(document, "span", {
         className: "meter-level",
@@ -136,7 +137,7 @@ export function tellsListOf(
     }
     container.append(
       makeElement(document, "section", { className: "group" }, [
-        makeElement(document, "h3", { className: "group-name", text: TELL_GROUP_LABELS[group] }),
+        makeElement(document, "h2", { className: "group-name", text: TELL_GROUP_LABELS[group] }),
         makeElement(
           document,
           "ul",

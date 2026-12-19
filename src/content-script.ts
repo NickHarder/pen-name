@@ -75,6 +75,18 @@ async function panelOptions(): Promise<PanelOptions> {
 async function start(): Promise<void> {
   const panel = new Panel(document, await panelOptions());
   const open = (): void => {
+    // Asked again while open: move between the panel and the box, so the panel can be reached
+    // from the keyboard without leaving the post for long.
+    const focusedComposer = composerOf(deepActiveElement(document));
+    const current = panel.currentComposer();
+    if (panel.isOpen() && current && (focusedComposer === null || focusedComposer === current)) {
+      if (panel.hasFocus()) {
+        panel.focusComposer();
+      } else {
+        panel.focusPanel();
+      }
+      return;
+    }
     const composer = findComposer(document);
     panelOptions()
       .then((options) => panel.open(composer, options))
