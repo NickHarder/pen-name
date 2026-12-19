@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
+  <title>Pen Name</title>
+  <!-- The family's template: a 96 px tile in the deep accent with 16 px clear on every side, a white
+       glyph and one bright mark. Here a pen nib over a bright bar where the signature would be:
+       the writing stays, the writer doesn't. -->
+  <rect x="16" y="16" width="96" height="96" rx="22" fill="#0f6273"/>
+  <path d="M64 84 L43 54 Q42 42 54 34 L56 26 H72 L74 34 Q86 42 85 54 Z" fill="#ffffff"/>
+  <path d="M64 84 V58" stroke="#0f6273" stroke-width="3.5" stroke-linecap="round"/>
+  <circle cx="64" cy="54" r="5" fill="#0f6273"/>
+  <rect x="36" y="90" width="56" height="9" rx="4.5" fill="#86d0db"/>
+</svg>
