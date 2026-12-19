@@ -1,0 +1,79 @@
+# Pen Name: Chrome Web Store listing
+
+## Name
+
+Pen Name
+
+## Summary (121 characters; the manifest's description)
+
+Points out the writing habits that could give you away in an anonymous post, and fixes them. Nothing leaves your browser.
+
+## Description
+
+Points out the writing habits that could link an anonymous post back to you, and fixes them.
+
+- Checks the box you're writing in on any site, when you ask: the toolbar button, the right-click menu or Alt+Shift+P.
+- Finds details about you: names, places, schools, employers, ages and contact details.
+- Finds the habits people recognise: pet phrases and filler, British or American spelling, regional words, shorthand like "tbh", ellipses, dashes, "!!", emoji, greetings and sign-offs.
+- Points out dates, money and units that say where you live.
+- Compares a post with your usual writing, if you paste some in the settings, and marks what they share.
+- Fixes each one in a click, or all at once, and checks again as you type.
+- Rewrites a post in a plain voice with the language model built into Chrome, on your computer, where Chrome has it.
+
+Pen Name lowers the chance your writing is recognised. It can't promise anonymity, and it doesn't hide your account or your connection. It reads only the box you ask it to check, has no server, makes no network requests and keeps nothing but its settings. Nothing leaves your browser.
+
+## Category
+
+Privacy & Security (Tools as a second choice).
+
+## Single purpose
+
+Checks a post the person is writing for habits and details that could identify its author, and
+rewrites them in plainer words in the page.
+
+## Permission justifications
+
+- **activeTab** and **scripting**: when the person clicks "Check what I'm writing", picks the
+  right-click item or presses the shortcut, Pen Name puts its script in that tab to read the box
+  they're writing in, show its panel and make the fixes there. It has no access to any site
+  otherwise.
+- **storage**: keeps the person's settings (the spelling to fix toward, what to check) and the
+  usual writing they paste on the settings page, in local storage on the device; and, in session
+  memory, a post handed from a page to the writing pad.
+- **contextMenus**: adds "Check my writing with Pen Name" to the right-click menu on text boxes.
+
+## Remote code
+
+No. Every script, rule and list is in the package. The plain-voice rewrite calls Chrome's own
+built-in language model through the Prompt API; Pen Name downloads no model and no code.
+
+## Data usage (privacy practices tab)
+
+- Does not collect any of the listed data types. The post being checked is read in the page in
+  memory and never stored or transmitted. The usual writing the person pastes is kept in the
+  extension's local storage on the device, never synced or transmitted.
+- Certify: not sold to third parties; not used or transferred for purposes unrelated to the single
+  purpose; not used for creditworthiness or lending.
+
+## Privacy policy URL
+
+https://nickharder.github.io/plot-armor-site/pen-name/privacy.html (a copy of `src/privacy.html`,
+to be placed in the plot-armor-site repository with a "Pen Name" section on `support.html`).
+
+## Images
+
+Made from the built extension on the made-up forum `store/demo-forum.html`, in the family's frames
+(`tools/store-frames.ts`, shared with the other extensions), by `node tools/make-store-images.ts`
+after `npm run build`:
+
+| File | What it shows |
+|---|---|
+| `store/images/screenshot-1-effect.png` | "Your writing has a fingerprint." A post on the forum with the panel open. |
+| `store/images/screenshot-2-before-after.png` | "Post it without the tells." The post without and with Pen Name's fixes. |
+| `store/images/screenshot-3-popup.png` | "Check any post, on any site." The popup. |
+| `store/images/screenshot-4-control.png` | "Compare it with how you usually write." The panel marking phrases and habits a post shares with the usual writing. |
+| `store/images/screenshot-5-privacy.png` | "Nothing leaves your browser." The welcome page. |
+| `store/images/promo-tile-440x280.png` | Small promo tile: icon and name, full bleed in teal. |
+| `store/images/marquee-tile-1400x560.png` | Marquee tile, in teal: icon, name, "An extension by Nick Harder" and the panel. |
+
+No promo videos yet. The captions are drafts for the owner's review.

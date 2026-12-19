@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="color-scheme" content="light dark" />
+    <title>Pen Name settings</title>
+    <link rel="stylesheet" href="page-style.css" />
+  </head>
+  <body>
+    <main>
+      <header>
+        <img src="icons/icon-128.png" alt="" />
+        <h1>Pen Name settings</h1>
+      </header>
+      <p class="lead">Changes save as you make them.</p>
+
+      <fieldset>
+        <legend>Your usual writing</legend>
+        <p class="muted">
+          Paste a few things you’ve written under your own name: posts, emails, messages. Pen Name
+          then marks the habits and phrases a post shares with them. A page or two is plenty. It
+          stays in this browser and is never synced or sent.
+        </p>
+        <textarea id="usual-writing" aria-label="Your usual writing" maxlength="50000"></textarea>
+        <p id="usual-count" class="muted"></p>
+      </fieldset>
+
+      <fieldset>
+        <legend>Spelling</legend>
+        <label><input type="radio" name="spelling" value="american" /> <span>American (color, realize)</span></label>
+        <label><input type="radio" name="spelling" value="british" /> <span>British (colour, realise)</span></label>
+        <p class="muted">The spelling Pen Name fixes toward. Pick the one most people use where you post.</p>
+      </fieldset>
+
+      <fieldset id="groups">
+        <legend>What to check</legend>
+      </fieldset>
+      <p id="saved" class="muted" role="status"></p>
+    </main>
+    <script src="options.js"></script>
+  </body>
+</html>

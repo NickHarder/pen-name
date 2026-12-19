@@ -1,0 +1,99 @@
+/**
+ * Runs in a page only when the person asks (the toolbar button, the right-click item or the
+ * shortcut inject it through `activeTab`), never on its own. It finds the box the person is
+ * writing in and opens the panel on it. Injected again on the same page, it reopens the panel.
+ */
+import { type Composer, composerOf, isTextField } from "./page/composer.ts";
+import { Panel, type PanelOptions } from "./page/panel.ts";
+import { loadSettings } from "./settings.ts";
+
+/** A message from the writing pad: put this text back in the box. */
+interface PutBackMessage {
+  readonly type: "pen-name:put-back";
+  readonly text: string;
+}
+
+/** What the script leaves on the isolated world's global, so a second injection reuses it. */
+interface PenNameGlobal {
+  penNameOpen?: () => void;
+}
+
+/** The focused element, looking inside open shadow roots (Reddit's composer is in one). */
+function deepActiveElement(document: Document): Element | null {
+  let active: Element | null = document.activeElement;
+  while (active?.shadowRoot?.activeElement) {
+    active = active.shadowRoot.activeElement;
+  }
+  return active;
+}
+
+/** Whether an element shows on screen with some size. */
+function isShown(element: Element): boolean {
+  const box = element.getBoundingClientRect();
+  return box.width > 40 && box.height > 16 && getComputedStyle(element).visibility !== "hidden";
+}
+
+/** The box to check: the focused one, else the biggest one on screen with text in it. */
+function findComposer(document: Document): Composer | null {
+  const focused = composerOf(deepActiveElement(document));
+  if (focused) {
+    return focused;
+  }
+  const candidates = [
+    ...document.querySelectorAll<HTMLElement>(
+      'textarea, [contenteditable="true"], [contenteditable=""], [contenteditable="plaintext-only"]',
+    ),
+  ].filter((element) => isShown(element) && !element.parentElement?.closest("[contenteditable]"));
+  const withText = candidates.filter((element) =>
+    isTextField(element) ? element.value.trim() : element.innerText.trim(),
+  );
+  const area = (element: Element): number => {
+    const box = element.getBoundingClientRect();
+    return box.width * box.height;
+  };
+  return [...withText].sort((first, second) => area(second) - area(first))[0] ?? null;
+}
+
+/** The panel's options from the stored settings, read again at each open. */
+async function panelOptions(): Promise<PanelOptions> {
+  const settings = await loadSettings();
+  const stored = await chrome.storage.local.get("modelAvailability");
+  return {
+    checkOptions: {
+      spelling: settings.spelling,
+      usualWriting: settings.usualWriting,
+      groupsTurnedOff: new Set(settings.groupsTurnedOff),
+    },
+    offerRewrite: stored.modelAvailability !== "unavailable",
+    openPad: (text) => {
+      void chrome.runtime.sendMessage({ type: "pen-name:open-pad", text });
+    },
+  };
+}
+
+/** Start: make the panel and open it, and listen for the writing pad. */
+async function start(): Promise<void> {
+  const panel = new Panel(document, await panelOptions());
+  const open = (): void => {
+    const composer = findComposer(document);
+    panelOptions()
+      .then((options) => panel.open(composer, options))
+      .catch((error: unknown) => console.error("Pen Name could not open:", error));
+  };
+  (globalThis as PenNameGlobal).penNameOpen = open;
+  chrome.runtime.onMessage.addListener((message: PutBackMessage, _sender, sendResponse) => {
+    if (message?.type === "pen-name:put-back" && typeof message.text === "string") {
+      sendResponse({ done: panel.putBack(message.text) });
+    }
+    return false;
+  });
+  open();
+}
+
+const penNameGlobal = globalThis as PenNameGlobal;
+if (penNameGlobal.penNameOpen) {
+  penNameGlobal.penNameOpen();
+} else {
+  penNameGlobal.penNameOpen = () => undefined;
+  start().catch((error: unknown) => console.error("Pen Name could not start:", error));
+}
