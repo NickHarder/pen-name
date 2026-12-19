@@ -41,6 +41,7 @@ import {
   poppedIn,
   type StageAnimation,
   sceneShown,
+  shownOnCut,
   slammedIn,
   stageSize,
   stills,
@@ -379,20 +380,21 @@ function animationsOf(cut: Cut): StageAnimation[] {
     const at = (trailerOffsetSeconds: number): number => startSeconds + trailerOffsetSeconds * pace;
     animations.push(sceneShown(`#${sceneName}`, startSeconds, endSeconds, cut.totalSeconds));
     if (sceneName === "details") {
-      const countAt = at(0.5 + ringCount * ringGap + 0.4);
+      // Each mark at least six frames after the last, so they read as a sequence, never a stutter.
+      const ringGapInCut = Math.max(6 / 30, ringGap * pace);
+      const ringAt = (ringIndex: number): number => at(0.5) + ringIndex * ringGapInCut;
+      const countAt = ringAt(ringCount) + 0.4 * pace;
       // The question is on screen with the post from the scene's first frame, and gives way to
       // the answer in the same frame the answer lands.
       animations.push(shownUntil("#details-question", startSeconds, countAt));
       for (let ringIndex = 0; ringIndex < ringCount; ringIndex += 1) {
-        animations.push(
-          poppedIn(`.ring-details-${ringIndex}`, at(0.5 + ringIndex * ringGap), "scale(1.25)"),
-        );
+        animations.push(poppedIn(`.ring-details-${ringIndex}`, ringAt(ringIndex), "scale(1.25)"));
       }
       animations.push(slammedIn("#details-count", countAt));
       animations.push(poppedIn("#details-sub", countAt + 0.5 * pace));
     }
     if (sceneName === "hold") {
-      animations.push(shownFrom("#hold-caption", startSeconds));
+      animations.push(shownOnCut("#hold-caption", startSeconds));
       animations.push(poppedIn("#hold-panel", at(0.4), "translateY(60px) scale(.94)"));
       HOLD_LINES.forEach((_line, lineIndex) => {
         animations.push(poppedIn(`#hold-line-${lineIndex}`, at(1.6 + lineIndex * 0.9)));
@@ -416,12 +418,12 @@ function animationsOf(cut: Cut): StageAnimation[] {
       animations.push(poppedIn("#swap-sub", at(SWAP_MOMENTS.sub)));
     }
     if (sceneName === "control") {
-      animations.push(shownFrom("#control-caption", startSeconds));
+      animations.push(shownOnCut("#control-caption", startSeconds));
       animations.push(poppedIn("#control-panel", at(0.4), "translateY(60px) scale(.94)"));
       animations.push(poppedIn("#control-sub", at(1.8)));
     }
     if (sceneName === "sites") {
-      animations.push(shownFrom("#sites-caption", startSeconds));
+      animations.push(shownOnCut("#sites-caption", startSeconds));
       PLACES.forEach((_name, placeIndex) => {
         animations.push(poppedIn(`#place-${placeIndex}`, at(0.6 + placeIndex * 0.35)));
       });
@@ -432,20 +434,6 @@ function animationsOf(cut: Cut): StageAnimation[] {
     }
   }
   return animations;
-}
-
-/**
- * Shows an element at once from a time, in the same frame as its scene: no fade, so a caption
- * never trails the picture it goes with by a frame or two.
- */
-function shownFrom(selector: string, atSeconds: number): StageAnimation {
-  return {
-    selector,
-    keyframes: [
-      ...(atSeconds > 0 ? [{ at: atSeconds - 0.001, opacity: 0 }] : []),
-      { at: atSeconds, opacity: 1 },
-    ],
-  };
 }
 
 /** Shows an element at once from one time and hides it at once at another. */
@@ -488,12 +476,14 @@ async function saveStills(cut: Cut, filming: Filming, stillsFolder: string): Pro
 /**
  * When each element lands (first reaches full opacity), in frames, and the pairs that land within
  * four frames of each other without landing together: the near misses that read as a mistake on
- * screen. The blade's cut is left out, since its pieces are meant to follow one another.
+ * screen, beside the stage's own check of when things start. The blade's cut is left out, since
+ * its pieces are meant to follow one another.
  */
 function auditLandings(cut: Cut): string[] {
   const framesPerSecond = 30;
   const landings = animationsOf(cut)
-    .filter((animation) => !/stroke|slice|^#swap-post$/.test(animation.selector))
+    // The end card is the family's (`endCardAnimations`), checked by the stage's own rule.
+    .filter((animation) => !/stroke|slice|^#swap-post$|^#end-/.test(animation.selector))
     .flatMap((animation) => {
       const landing = animation.keyframes.find((keyframe) => Number(keyframe.opacity) === 1);
       return landing ? [{ selector: animation.selector, seconds: landing.at }] : [];
