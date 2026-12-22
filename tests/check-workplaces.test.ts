@@ -26,7 +26,7 @@ describe("employers and schools named by the words around them", () => {
     ],
     ["I'm a first-year at Reed.", "I'm a first-year at a school."],
     ["i work for hsbc", "I work for a large bank"],
-    ["i got fired from mcdonalds today", "I got fired from a restaurant chain today"],
+    ["i got fired from mcdonalds today", "I got fired from a large restaurant chain today"],
     ["i'm a student at ucsb", "I'm a student at a university"],
   ])("finds and changes the one in “%s”", (text, fixed) => {
     expect(workplacesIn(text)).toHaveLength(1);
