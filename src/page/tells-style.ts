@@ -49,6 +49,7 @@ export const TELLS_STYLESHEET = `
 }
 .fix:hover { background: var(--tint); }
 .empty { color: var(--muted); margin: 0; }
+.problem { margin: 0; padding: 7px 10px; border: 1px solid var(--accent); border-radius: 8px; background: var(--card); }
 .primary, .secondary {
   min-height: 28px; border-radius: 16px; padding: 5px 12px; border: 1px solid var(--accent);
 }

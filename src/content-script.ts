@@ -3,7 +3,7 @@
  * shortcut inject it through `activeTab`), never on its own. It finds the box the person is
  * writing in and opens the panel on it. Injected again on the same page, it reopens the panel.
  */
-import { type Composer, composerOf, isTextField } from "./page/composer.ts";
+import { type Composer, composerOf, composerText, EDITABLE_SELECTOR } from "./page/composer.ts";
 import { Panel, type PanelOptions } from "./page/panel.ts";
 import { loadSettings } from "./settings.ts";
 
@@ -18,13 +18,23 @@ interface PenNameGlobal {
   penNameOpen?: () => void;
 }
 
-/** The focused element, looking inside open shadow roots (Reddit's composer is in one). */
+/**
+ * The focused element, looking inside open shadow roots (Reddit's composer is in one) and frames of
+ * the same site (older forum editors are in one).
+ */
 function deepActiveElement(document: Document): Element | null {
   let active: Element | null = document.activeElement;
-  while (active?.shadowRoot?.activeElement) {
-    active = active.shadowRoot.activeElement;
+  for (;;) {
+    const inside: Element | null | undefined =
+      active?.shadowRoot?.activeElement ??
+      (active?.tagName === "IFRAME"
+        ? (active as HTMLIFrameElement).contentDocument?.activeElement
+        : null);
+    if (!inside) {
+      return active;
+    }
+    active = inside;
   }
-  return active;
 }
 
 /** Whether an element shows on screen with some size. */
@@ -36,22 +46,23 @@ function isShown(element: Element): boolean {
 /** The box to check: the focused one, else the biggest one on screen with text in it. */
 function findComposer(document: Document): Composer | null {
   const focused = composerOf(deepActiveElement(document));
-  if (focused) {
+  // An empty one-line field with the focus is a search or a title; the post may be elsewhere.
+  if (focused && !(focused.tagName === "INPUT" && isEmpty(focused))) {
     return focused;
   }
-  const candidates = [
-    ...document.querySelectorAll<HTMLElement>(
-      'textarea, [contenteditable="true"], [contenteditable=""], [contenteditable="plaintext-only"]',
-    ),
-  ].filter((element) => isShown(element) && !element.parentElement?.closest("[contenteditable]"));
-  const withText = candidates.filter((element) =>
-    isTextField(element) ? element.value.trim() : element.innerText.trim(),
-  );
   const area = (element: Element): number => {
     const box = element.getBoundingClientRect();
     return box.width * box.height;
   };
-  return [...withText].sort((first, second) => area(second) - area(first))[0] ?? null;
+  const [biggest] = [...document.querySelectorAll<HTMLElement>(`textarea, ${EDITABLE_SELECTOR}`)]
+    .filter((element) => composerOf(element) === element && isShown(element) && !isEmpty(element))
+    .sort((first, second) => area(second) - area(first));
+  return biggest ?? focused;
+}
+
+/** Whether a box has no text. */
+function isEmpty(composer: Composer): boolean {
+  return composerText(composer).trim() === "";
 }
 
 /** The panel's options from the stored settings, read again at each open. */
@@ -95,7 +106,11 @@ async function start(): Promise<void> {
   (globalThis as PenNameGlobal).penNameOpen = open;
   chrome.runtime.onMessage.addListener((message: PutBackMessage, _sender, sendResponse) => {
     if (message?.type === "pen-name:put-back" && typeof message.text === "string") {
-      sendResponse({ done: panel.putBack(message.text) });
+      panel
+        .putBack(message.text)
+        .then((done) => sendResponse({ done }))
+        .catch(() => sendResponse({ done: false }));
+      return true;
     }
     return false;
   });

@@ -18,8 +18,8 @@ import { cpSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-
 import { type BrowserContext, chromium, type Page, type Worker } from "playwright";
+import { rolldown } from "rolldown";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 /** axe-core's script, run in each extension page for the accessibility checks. */
@@ -50,8 +50,47 @@ const RICH_PAGE = `<!doctype html><html><body>
   });
 </script></body></html>`;
 
+/** The editors under `tests/editors/`, each bundled into a page of its own. */
+const EDITORS = ["lexical", "prosemirror", "quill", "native"] as const;
+
+/**
+ * An editor that keeps its own copy of the post and learns of typing only from `beforeinput`, as
+ * Slate does; what the site would send is `editorText()`, not what the box shows.
+ */
+const OWN_COPY_PAGE = `<!doctype html><html><body><div id="composer" contenteditable="true"></div>
+<script>
+  const box = document.getElementById("composer");
+  let post = "I reckon I'm gutted lol";
+  box.textContent = post;
+  globalThis.editorText = () => post;
+  box.addEventListener("beforeinput", (event) => {
+    event.preventDefault();
+    const [range] = event.getTargetRanges();
+    post = post.slice(0, range.startOffset) + (event.data ?? "") + post.slice(range.endOffset);
+    box.textContent = post;
+  });
+</script></body></html>`;
+
+/** A box in the page's own modal dialog, which closes on Escape and blocks all outside it. */
+const DIALOG_PAGE = `<!doctype html><html><head><style>div { display: none !important; }</style></head>
+<body><dialog id="dialog"><textarea id="composer" rows="8" cols="70"></textarea></dialog>
+<script>
+  document.getElementById("dialog").showModal();
+  globalThis.heard = [];
+  for (const type of ["click", "keydown", "mousedown"]) {
+    document.addEventListener(type, (event) => heard.push(type + " " + event.target.tagName));
+  }
+</script></body></html>`;
+
+/** An older forum's editor: a frame whose whole document is editable. */
+const FRAME_PAGE = `<!doctype html><html><body><iframe id="frame" width="600" height="200"
+srcdoc="&lt;body contenteditable=true&gt;I reckon it broke&lt;/body&gt;"></iframe></body></html>`;
+
 /** The pages served, by path. */
-const PAGES: Readonly<Record<string, string>> = {
+const PAGES: Record<string, string> = {
+  [`${FORUM}/own-copy`]: OWN_COPY_PAGE,
+  [`${FORUM}/dialog`]: DIALOG_PAGE,
+  [`${FORUM}/frame`]: FRAME_PAGE,
   [`${FORUM}/plain`]: PLAIN_PAGE,
   [`${FORUM}/rich`]: RICH_PAGE,
 };
@@ -63,7 +102,23 @@ let context: BrowserContext;
 let worker: Worker;
 let extensionId: string;
 
+/** Bundle an editor of `tests/editors/` into a page. */
+async function editorPage(name: string): Promise<string> {
+  const bundle = await rolldown({
+    input: join(import.meta.dirname, "editors", `${name}.ts`),
+    platform: "browser",
+    transform: { define: { "process.env.NODE_ENV": '"production"' } },
+  });
+  const { output } = await bundle.generate({ format: "iife", codeSplitting: false });
+  await bundle.close();
+  const script = output[0].code.replaceAll("</script", "<\\/script");
+  return `<!doctype html><html><head><meta charset="utf-8"></head><body><div id="mount"></div>
+<div id="${name === "lexical" || name === "native" ? "composer" : "none"}" contenteditable="true"
+style="white-space:pre-wrap"></div><script>${script}</script></body></html>`;
+}
+
 beforeAll(async () => {
+  for (const name of EDITORS) PAGES[`${FORUM}/${name}`] = await editorPage(name);
   const extensionFolder = mkdtempSync(join(tmpdir(), "pen-name-extension-"));
   cpSync(BUILT_EXTENSION_FOLDER, extensionFolder, { recursive: true });
   const manifestPath = join(extensionFolder, "manifest.json");
@@ -163,8 +218,14 @@ async function panelText(page: Page): Promise<string> {
   return dialog ? textOf(dialog) : "";
 }
 
-/** Click the panel's button with these words. */
+/** The words on every button of the page, the panel's included. */
+async function panelButtons(page: Page): Promise<string[]> {
+  return (await allNodes(page)).filter((node) => node.nodeName === "BUTTON").map(textOf);
+}
+
+/** Click the panel's button with these words, once it is there. */
 async function clickPanelButton(page: Page, words: string): Promise<void> {
+  await expect.poll(() => panelButtons(page)).toContain(words);
   const session = await context.newCDPSession(page);
   try {
     const { root } = (await session.send("DOM.getDocument", { depth: -1, pierce: true })) as {
@@ -227,9 +288,9 @@ describe("the panel on a page", () => {
       }
       expect(text).toContain("It can’t promise anonymity.");
       await clickPanelButton(page, "Fix all 6");
-      await expect.poll(() => boxText(page)).not.toContain("Cheers");
-      const fixed = (await boxText(page)).trim();
-      expect(fixed).toBe("My manager in Michigan. I think I'll quit");
+      await expect
+        .poll(async () => (await boxText(page)).trim())
+        .toBe("My manager in Michigan. I think I'll quit");
       await expect.poll(() => panelText(page)).toContain("Nothing stands out");
       await page.close();
     });
@@ -256,6 +317,99 @@ describe("the panel on a page", () => {
     await page.goto(`${FORUM}/plain`);
     await openPanel(page);
     await expect.poll(() => panelText(page)).toContain("Click in the box you’re writing in");
+    await page.close();
+  });
+});
+
+/** What the site would send: the editor's own copy of the post. */
+async function editorText(page: Page): Promise<string> {
+  return page.evaluate(() =>
+    (globalThis as unknown as { editorText: () => string }).editorText().trim(),
+  );
+}
+
+describe("fixes in real editors", () => {
+  for (const name of EDITORS) {
+    it(`keeps links and bold, and the editor knows of the change (${name})`, async () => {
+      const page = await context.newPage();
+      await page.goto(`${FORUM}/${name}`);
+      await page.click("#composer");
+      await openPanel(page);
+      await clickPanelButton(page, "Fix all 6");
+      const fixed = "I think the notice is really bad, they realize it";
+      await expect.poll(() => editorText(page)).toBe(fixed);
+      expect(await page.textContent("#composer a")).toBe("the notice");
+      expect(await page.textContent("#composer strong")).toContain("really bad");
+      await clickPanelButton(page, "Undo");
+      await expect.poll(() => editorText(page)).toContain("Hey all,");
+      expect(await editorText(page)).toContain("I reckon the notice is really bad...");
+      await page.close();
+    });
+  }
+
+  it("tells an editor that keeps its own copy", async () => {
+    const page = await context.newPage();
+    await page.goto(`${FORUM}/own-copy`);
+    await page.click("#composer");
+    await openPanel(page);
+    await clickPanelButton(page, "Fix all 3");
+    await expect.poll(() => editorText(page)).toBe("I think I'm very disappointed");
+    await page.close();
+  });
+
+  it("works in a frame of the same site", async () => {
+    const page = await context.newPage();
+    await page.goto(`${FORUM}/frame`);
+    const body = page.frameLocator("#frame").locator("body");
+    await body.click();
+    await openPanel(page);
+    await clickPanelButton(page, "Write “think”");
+    await expect.poll(() => body.innerText()).toBe("I think it broke");
+    await page.close();
+  });
+});
+
+describe("a page that gets in the way", () => {
+  it("stays usable over the page's modal dialog, and keeps its keys and clicks to itself", async () => {
+    const page = await pageWithDraft("/dialog");
+    await openPanel(page);
+    await clickPanelButton(page, "Write “think”");
+    await expect.poll(() => boxText(page)).toContain("I think I'll quit");
+    await clickPanelButton(page, "Undo");
+    await expect.poll(() => boxText(page)).toBe(DRAFT);
+    await page.evaluate(() => ((globalThis as unknown as { heard: string[] }).heard.length = 0));
+    await clickPanelButton(page, "Write “think”");
+    await page.keyboard.press("Escape");
+    await expect.poll(() => panelText(page)).toBe("");
+    // The dialog, with the post in it, is still open, and the page heard nothing.
+    expect(await page.$eval("#dialog", (dialog) => (dialog as HTMLDialogElement).open)).toBe(true);
+    expect(await page.evaluate(() => (globalThis as unknown as { heard: string[] }).heard)).toEqual(
+      [],
+    );
+    await page.close();
+  });
+
+  it("leaves no mark a page could know Pen Name by", async () => {
+    const page = await pageWithDraft("/plain");
+    await openPanel(page);
+    await expect.poll(() => panelText(page)).toContain("Many tells");
+    const added = await page.evaluate(() => {
+      const host = document.documentElement.lastElementChild;
+      return { html: host?.outerHTML, isOpen: host?.shadowRoot };
+    });
+    expect(added.html).toBe('<div popover="manual"></div>');
+    expect(added.isOpen).toBeNull();
+    await page.close();
+  });
+
+  it("notices when the site clears or removes the box", async () => {
+    const page = await pageWithDraft("/plain");
+    await openPanel(page);
+    await expect.poll(() => panelText(page)).toContain("Many tells");
+    await page.$eval("#composer", (box) => ((box as HTMLTextAreaElement).value = ""));
+    await expect.poll(() => panelText(page), { timeout: 4_000 }).toContain("Nothing stands out");
+    await page.$eval("#composer", (box) => box.remove());
+    await expect.poll(() => panelText(page), { timeout: 4_000 }).toContain("Click in the box");
     await page.close();
   });
 });
@@ -348,7 +502,13 @@ describe("keyboard and screen readers", () => {
     expect(await page.evaluate(() => document.activeElement?.id)).toBe("composer");
     await openPanel(page);
     await expect
-      .poll(() => page.evaluate(() => document.activeElement?.hasAttribute("data-pen-name")))
+      .poll(() =>
+        page.evaluate(
+          () =>
+            document.activeElement?.parentElement?.tagName === "HTML" &&
+            document.activeElement !== document.body,
+        ),
+      )
       .toBe(true);
     await page.keyboard.press("Enter");
     await expect.poll(() => boxText(page)).toBe("My manager in Michigan. I think I'll quit");
@@ -356,11 +516,33 @@ describe("keyboard and screen readers", () => {
     expect(await page.evaluate(() => document.activeElement?.id)).toBe("composer");
     await openPanel(page);
     await expect
-      .poll(() => page.evaluate(() => document.activeElement?.hasAttribute("data-pen-name")))
+      .poll(() =>
+        page.evaluate(
+          () =>
+            document.activeElement?.parentElement?.tagName === "HTML" &&
+            document.activeElement !== document.body,
+        ),
+      )
       .toBe(true);
     await page.keyboard.press("Escape");
     await expect.poll(() => panelText(page)).toBe("");
     expect(await page.evaluate(() => document.activeElement?.id)).toBe("composer");
+    await page.close();
+  });
+
+  it("goes on to the next fix after one made from the keyboard", async () => {
+    const page = await pageWithDraft("/plain");
+    await openPanel(page);
+    await expect.poll(() => panelText(page)).toContain("Many tells");
+    await openPanel(page);
+    // From "Fix all", back to the last fix in the list.
+    await page.keyboard.press("Shift+Tab");
+    await page.keyboard.press("Enter");
+    await expect.poll(() => boxText(page)).not.toContain("Cheers");
+    await expect.poll(() => panelText(page)).toContain("5 tells");
+    await page.keyboard.press("Enter");
+    await expect.poll(() => boxText(page)).not.toContain("lol");
+    expect(await page.evaluate(() => document.activeElement?.id)).not.toBe("composer");
     await page.close();
   });
 
