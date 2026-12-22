@@ -83,6 +83,7 @@ describe("fixes read as written", () => {
     ['He\'s like "u knew who i was"', 'He\'s like "you knew who I was"'],
     ["Kindly do the needful.", "Please do what is needed."],
     ["Any advice? xx\n\nBeth", "Any advice?"],
+    ["What can I do? Cheers", "What can I do?"],
     ["See you there. x", "See you there."],
     ["It was on 5th Ave. until it moved!!", "It was on 5th Ave. until it moved!"],
     ["We live near Dallas.", "We live in Texas."],
