@@ -71,7 +71,7 @@ and `node tools/make-promo-videos.ts` after `npm run build`:
 
 | File | What it shows |
 |---|---|
-| `store/images/screenshot-1-effect.png` | "Your writing has a fingerprint." A post on the forum with the panel open. |
+| `store/images/screenshot-1-effect.png` | "Your writing has a fingerprint." A post with everything Pen Name finds in it marked for the picture, beside a close-up of two findings in its panel. |
 | `store/images/screenshot-2-before-after.png` | "Post it without the tells." The post without and with Pen Name's fixes. |
 | `store/images/screenshot-3-popup.png` | "Check any post, on any site." The popup. |
 | `store/images/screenshot-4-control.png` | "Compare it with how you usually write." A close-up of the phrases a post shares with the usual writing. |

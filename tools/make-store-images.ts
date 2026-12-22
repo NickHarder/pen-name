@@ -1,7 +1,7 @@
 /**
  * Draw the Chrome Web Store images into `store/images/` from the real, built extension, in the
  * family's shared frames (`tools/store-frames.ts`, the same file in every extension of the family)
- * and in the brand guide's order: (1) the effect, the panel over a post on a made-up forum;
+ * and in the brand guide's order: (1) the effect, a post with its tells marked and two of the findings;
  * (2) the post without and with Pen Name's fixes; (3) the popup; (4) control, the panel marking
  * what a post shares with the person's usual writing; (5) privacy, the closing line over
  * four short facts. Then the 440x280 small promo tile and the 1400x560 marquee tile. The forum is
@@ -14,6 +14,7 @@ import { join } from "node:path";
 
 import { chromium, type Page } from "playwright";
 
+import { markedPostHtml, markStyle } from "./demo-post.ts";
 import { takeShots } from "./promo-shots.ts";
 
 import {
@@ -58,6 +59,17 @@ async function drawImage(
   return page.screenshot();
 }
 
+/** The post with what Pen Name finds in it marked, large, and two findings of its panel beside it. */
+function markedPostBesideFindings(findingsDataUrl: string): string {
+  return `<style>${markStyle(ACCENT_COLOR)}
+    .post .mark{display:inline;white-space:nowrap}
+    .post{isolation:isolate;box-sizing:border-box;width:632px;padding:24px 30px 28px;font:24px/1.45 system-ui,sans-serif}
+    .post-head{margin-bottom:12px;font-size:17px;font-weight:600;color:${ACCENT_COLOR}}</style>
+    <div style="display:flex;gap:28px;align-items:center">
+    <div class="card post"><div class="post-head">What Pen Name finds in this post</div>${markedPostHtml("store")}</div>
+    ${cardPicture(findingsDataUrl, 530, pictureAreaHeightInPixels.withSubline)}</div>`;
+}
+
 /** Write one image into `store/images/`. */
 function writeStoreImage(fileName: string, image: Buffer): void {
   writeFileSync(join(STORE_IMAGES_FOLDER, fileName), image);
@@ -93,11 +105,7 @@ async function main(): Promise<void> {
       await screenshot(
         "Your writing has a fingerprint.",
         "Pen Name shows what could tie an anonymous post to you.",
-        cardPicture(
-          dataAddressOf(shots.pageWithPanel),
-          1000,
-          pictureAreaHeightInPixels.withSubline,
-        ),
+        markedPostBesideFindings(dataAddressOf(shots.twoFindings)),
       ),
     );
     writeStoreImage(

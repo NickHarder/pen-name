@@ -1,8 +1,8 @@
 /**
  * The pictures Pen Name's store images and promo videos are made of, taken from the real, built
  * extension in Chromium on the made-up forum `store/demo-forum.html` (no real site's name or look):
- * the forum with the panel open, the post before and after "Fix all", two of the panel's groups
- * close up (regional words, and phrases shared with the usual writing) and the popup. A person opens the
+ * the post's box before and after "Fix all", two of the panel's groups close up (pet phrases, and
+ * phrases shared with the usual writing) and the popup. A person opens the
  * panel through `activeTab`; a script can't press the toolbar button, so the shots use a copy of
  * `dist/` given host access to the made-up forum and the same `executeScript` call.
  */
@@ -80,9 +80,18 @@ async function panelPartBox(
 }
 
 /** A picture of one group of the panel's tells, with a little of the panel around it. */
-async function groupShot(context: BrowserContext, page: Page, words: RegExp): Promise<Buffer> {
+async function groupShot(
+  context: BrowserContext,
+  page: Page,
+  words: RegExp,
+  lastTell?: RegExp,
+): Promise<Buffer> {
   const box = await panelPartBox(context, page, "group", words);
   const margin = 10;
+  if (lastTell) {
+    const last = await panelPartBox(context, page, "tell", lastTell);
+    box.height = last.y + last.height - box.y;
+  }
   return page.screenshot({
     clip: {
       x: box.x - margin,
@@ -91,6 +100,20 @@ async function groupShot(context: BrowserContext, page: Page, words: RegExp): Pr
       height: box.height + margin,
     },
   });
+}
+
+/** A picture of the post's box alone, narrow and as tall as its text, so its words read large. */
+async function boxShot(page: Page): Promise<Buffer> {
+  const box = page.locator("#composer");
+  await box.evaluate((element) => {
+    element.blur();
+    element.style.width = "340px";
+    element.style.height = "0";
+    element.style.height = `${element.scrollHeight + 2}px`;
+  });
+  const picture = await box.screenshot();
+  await box.evaluate((element) => element.removeAttribute("style"));
+  return picture;
 }
 
 /** The text under a node. */
@@ -127,10 +150,12 @@ async function clickPanelButton(context: BrowserContext, page: Page, words: RegE
 
 /** Every picture the store images use, from the extension in Chromium. */
 export interface Shots {
-  readonly pageWithPanel: Buffer;
+  /** The post's box alone, before and after "Fix all". */
   readonly boxBefore: Buffer;
   readonly boxAfter: Buffer;
-  /** The panel's regional words: two tells, large enough to read. */
+  /** The panel's first two pet phrases, large enough to read. */
+  readonly twoFindings: Buffer;
+  /** All the panel's pet phrases, for the marquee tile. */
   readonly findings: Buffer;
   /** The panel's phrases that a post shares with the usual writing. */
   readonly sharedFindings: Buffer;
@@ -187,24 +212,22 @@ export async function takeShots(): Promise<Shots> {
     await page.setViewportSize({ width: 1060, height: 700 });
     await page.goto(FORUM_ADDRESS);
     await page.fill("#composer", DEMO_POST);
+    const boxBefore = await boxShot(page);
     await page.focus("#composer");
     await page.evaluate(() => {
       const box = document.getElementById("composer") as HTMLTextAreaElement;
       box.setSelectionRange(0, 0);
       box.scrollTop = 0;
     });
-    const main = page.locator("main");
-    const boxBefore = await main.screenshot();
     await openPanel();
     await page.waitForTimeout(500);
-    const pageWithPanel = await page.screenshot();
+    const twoFindings = await groupShot(context, page, /reckon/, /^“To be honest”/);
     const findings = await groupShot(context, page, /reckon/);
     // Fix everything through the panel's own "Fix all" button.
     await clickPanelButton(context, page, /^Fix all/);
     await page.waitForTimeout(300);
     await page.keyboard.press("Escape");
-    await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
-    const boxAfter = await main.screenshot();
+    const boxAfter = await boxShot(page);
 
     const options = await context.newPage();
     await options.goto(`chrome-extension://${extensionId}/options.html`);
@@ -221,7 +244,7 @@ export async function takeShots(): Promise<Shots> {
     await popupPage.setViewportSize({ width: 320, height: 200 });
     await popupPage.goto(`chrome-extension://${extensionId}/popup.html`);
     const popup = await popupPage.locator("body").screenshot();
-    return { pageWithPanel, boxBefore, boxAfter, findings, sharedFindings, popup };
+    return { boxBefore, boxAfter, twoFindings, findings, sharedFindings, popup };
   } finally {
     await context.close();
   }
