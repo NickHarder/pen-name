@@ -23,9 +23,12 @@ const SIGNATURE_PATTERN =
 const SIGN_OFF_CHARACTERS = 200;
 
 /** Greetings, sign-offs and signatures. */
-export function checkGreetingsAndSignOffs(text: string): FoundTell[] {
+export function checkGreetingsAndSignOffs(
+  text: string,
+  elsewhere?: { readonly greeting: RegExp; readonly signOff: RegExp },
+): FoundTell[] {
   const tells: FoundTell[] = [];
-  const greeting = GREETING_PATTERN.exec(text);
+  const greeting = elsewhere?.greeting.exec(text) ?? GREETING_PATTERN.exec(text);
   if (greeting && greeting[0].trim().length > 0 && greeting[0].length < text.length) {
     const range = { start: greeting.index, end: greeting.index + greeting[0].length };
     tells.push({
@@ -42,7 +45,10 @@ export function checkGreetingsAndSignOffs(text: string): FoundTell[] {
   const written = text.trimEnd();
   const endStart = Math.max(0, written.length - SIGN_OFF_CHARACTERS);
   const ending = written.slice(endStart);
-  const signOff = SIGN_OFF_PATTERN.exec(ending) ?? SIGNATURE_PATTERN.exec(ending);
+  const signOff =
+    elsewhere?.signOff.exec(ending) ??
+    SIGN_OFF_PATTERN.exec(ending) ??
+    SIGNATURE_PATTERN.exec(ending);
   if (signOff && endStart + signOff.index > 0) {
     // The blank lines before the sign-off go with it.
     const start = text.slice(0, endStart + signOff.index).trimEnd().length;
@@ -124,10 +130,16 @@ const FORMAT_HABITS: readonly FormatHabit[] = [
   },
 ];
 
+/** Formats everyone who writes a language shares, unless the language is English. */
+const FORMATS_OF_ENGLISH = /^format:(?:day-first-date|24-hour-clock|metric)$/;
+
 /** Formats that hint at a region; pointed out, not fixed. */
-export function checkFormats(text: string): FoundTell[] {
+export function checkFormats(text: string, isEnglish = true): FoundTell[] {
   const tells: FoundTell[] = [];
   for (const habit of FORMAT_HABITS) {
+    if (!isEnglish && FORMATS_OF_ENGLISH.test(habit.key)) {
+      continue;
+    }
     const matches = findAll(text, habit.pattern).filter(
       (match) => habit.keep?.(match.groups) ?? true,
     );

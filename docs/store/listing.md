@@ -20,7 +20,7 @@ Points out the writing habits that could link an anonymous post back to you, and
 - Compares a post with your usual writing, if you paste some in the settings, and marks what they share.
 - Rewrites a post in a plain voice where Chrome has its built-in language model. It runs on your computer.
 
-Works on posts in English, on nearly any site. Where Chrome won't let it read a box, use its writing pad.
+Works on posts in English, Spanish, French, German and Portuguese, on nearly any site. Where Chrome won't let it read a box, use its writing pad.
 
 Pen Name lowers the chance your writing is recognised. It can't promise anonymity, and it doesn't hide your account or your connection. It reads only the box you ask it to check, has no server, makes no network requests and keeps nothing but its settings. Nothing leaves your browser.
 

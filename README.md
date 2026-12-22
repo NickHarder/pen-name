@@ -24,6 +24,9 @@ write, wherever you post (a throwaway account, a forum, an employer review, a ti
   the box shows. The end-to-end test runs them in Lexical, ProseMirror and Quill.
 - **What isn't the writer's own words is left alone**: links, code, @names and quoted lines
   (`src/core/others-words.ts`). `tests/kept-as-written.test.ts` lists what must not be flagged.
+- **Languages**: English, Spanish, French, German and Portuguese, told apart by their commonest
+  words (`src/core/languages/`). In any other language only names, numbers, punctuation, emoji and
+  money are checked, and the panel says so.
 - **Your usual writing**: on the settings page, paste things you've written under your own name.
   Habits a post shares with them are marked and count double, and phrases of three words or more
   that both share are listed.
@@ -33,7 +36,7 @@ write, wherever you post (a throwaway account, a forum, an employer review, a ti
   on the computer; where Chrome has no model the button is hidden, in the pad and in the panel.
 
 The plan it carries out is "Plan: Pen Name" in the project's ideas doc. Not built yet: a check
-of sentence length and rhythm against the usual writing; languages other than English.
+of sentence rhythm against the usual writing; word lists for more languages.
 
 ## Commands
 
@@ -54,7 +57,7 @@ node tools/make-promo-videos.ts                 # after a build: the trailer, th
 | Path | What it is |
 |---|---|
 | `src/core/check-*.ts` | The checks, one file per kind of habit, and `check-writing.ts`, which runs them, compares with the usual writing and rates the post. Pure; no browser objects. |
-| `src/core/stand-in/`, `src/data/` | Stand-In's detectors and lists, copied from the Stand-In repository by `tools/copy-from-stand-in.ts`. `places.ts` and `first-names.ts` come from GeoNames (CC BY 4.0) and the Moby lists (public domain). |
+| `src/core/stand-in/`, `src/data/` | Stand-In's detectors and lists, copied from the Stand-In repository by `tools/copy-from-stand-in.ts`. `places.ts` and `first-names.ts` come from GeoNames (CC BY 4.0) and the Moby lists (public domain); `less-common-first-names.ts` from the US Social Security lists (CC0). |
 | `src/core/plain-voice.ts`, `src/plain-voice-model.ts` | The rewrite's instructions and the call to Chrome's built-in model. |
 | `src/page/` | What runs in a page: the panel, the tells list (shared with the pad and the welcome page), the box adapter. |
 | `dist/checks.js` | The checks and their lists, built once (`tools/build-extension.ts`) and shared by the content script, the pad and the welcome page. |
