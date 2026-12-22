@@ -3,8 +3,8 @@
  * a draft in the other one from the spelling the person chose is a tell, fixed by swapping each
  * word for its counterpart in the same capitals.
  */
-import { inCapitalsOf, startsSentence, wordsOf } from "./text-edits.ts";
-import type { FoundTell, SpellingChoice, TextEdit } from "./types.ts";
+import { inCapitalsOf, justBefore, startsSentence, wordsOf } from "./text-edits.ts";
+import type { FoundTell, SpellingChoice, TextEdit, TextRange } from "./types.ts";
 
 /** One spelling pair. */
 interface SpellingPair {
@@ -295,9 +295,21 @@ function otherSide(choice: SpellingChoice): SpellingChoice {
   return choice === "american" ? "british" : "american";
 }
 
-/** Whether a word is capitalised inside a sentence, as in a name ("Labour Party", "Trade Center"). */
-function isPartOfAName(text: string, word: { readonly text: string; readonly start: number }) {
-  return /^\p{Lu}\p{Ll}/u.test(word.text) && !startsSentence(text, word.start);
+/** Words that names are often made with, so a capital inside a sentence means the name. */
+const WORDS_IN_NAMES: ReadonlySet<string> = new Set(
+  "labour labor centre center theatre theater defence defense harbour harbor grey gray".split(" "),
+);
+
+/** Whether a word is part of a name ("the Labour Party", "Trade Center"), whose spelling is fixed. */
+function isPartOfAName(text: string, word: { readonly text: string } & TextRange): boolean {
+  if (!/^\p{Lu}\p{Ll}/u.test(word.text) || startsSentence(text, word.start)) {
+    return false;
+  }
+  return (
+    WORDS_IN_NAMES.has(word.text.toLowerCase()) ||
+    /\p{Lu}\p{Ll}[\p{L}'’]* $/u.test(justBefore(text, word.start)) ||
+    /^ \p{Lu}\p{Ll}/u.test(text.slice(word.end, word.end + 3))
+  );
 }
 
 /** The tell for spelling in the side the person did not choose, if the draft has any. */
