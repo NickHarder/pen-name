@@ -34,6 +34,14 @@ export const DEMO_POST_WITHOUT_DETAILS =
 export const DEMO_USUAL_WRITING =
   "To be honest the council is literally insane... lol. I reckon they keep moving deadlines on purpose. Cheers, J";
 
+/** The trailer's post, and the shorter one of the 15-second cuts: few words, read in passing. */
+export const TRAILER_POST = `I reckon my boss is clueless.
+I'm quitting in a fortnight.
+
+Cheers,
+J`;
+export const SHORT_POST = "I reckon I'll quit in a fortnight.";
+
 /** A node of the DevTools protocol's document. */
 interface DomNode {
   backendNodeId: number;
@@ -149,17 +157,27 @@ export interface Shots {
   /** The post's box alone, before and after "Fix all". */
   readonly boxBefore: Buffer;
   readonly boxAfter: Buffer;
-  /** Single findings from a narrow window's panel, to be shown large: a phrase, a spelling, a sign-off. */
+  /** Single findings from a narrow window's panel, to be shown large: a phrase, a sign-off. */
   readonly phraseFinding: Buffer;
-  readonly spellingFinding: Buffer;
   readonly signOffFinding: Buffer;
   /** The panel's phrases that a post shares with the usual writing. */
   readonly sharedFindings: Buffer;
   readonly popup: Buffer;
 }
 
-/** Take the pictures from a copy of `dist/` given host access to the made-up forum. */
-export async function takeShots(): Promise<Shots> {
+/** The extension in Chromium, with the made-up forum ready to open. */
+interface Studio {
+  readonly context: BrowserContext;
+  readonly extensionId: string;
+  /** Open the panel on the forum, as the toolbar button would. */
+  readonly openPanel: () => Promise<unknown>;
+}
+
+/** Take pictures from a copy of `dist/` given host access to the made-up forum. */
+async function inStudio<Pictures>(
+  deviceScaleFactor: number,
+  take: (studio: Studio) => Promise<Pictures>,
+): Promise<Pictures> {
   const extensionFolder = mkdtempSync(join(tmpdir(), "pen-name-store-"));
   cpSync(join(REPOSITORY_ROOT, "dist"), extensionFolder, { recursive: true });
   const manifestPath = join(extensionFolder, "manifest.json");
@@ -172,7 +190,7 @@ export async function takeShots(): Promise<Shots> {
     {
       channel: "chromium",
       viewport: { width: 1280, height: 800 },
-      deviceScaleFactor: 2,
+      deviceScaleFactor,
       colorScheme: "light",
       args: [
         `--disable-extensions-except=${extensionFolder}`,
@@ -203,6 +221,15 @@ export async function takeShots(): Promise<Shots> {
         });
       }, FORUM_ADDRESS);
 
+    return await take({ context, extensionId, openPanel });
+  } finally {
+    await context.close();
+  }
+}
+
+/** Take the store images' pictures. */
+export function takeShots(): Promise<Shots> {
+  return inStudio(2, async ({ context, extensionId, openPanel }) => {
     const page = await context.newPage();
     // A smaller window, so the post and the panel read larger in the 1280x800 frame.
     await page.setViewportSize({ width: 1060, height: 700 });
@@ -219,7 +246,6 @@ export async function takeShots(): Promise<Shots> {
     await page.waitForTimeout(500);
     await page.setViewportSize({ width: 352, height: 700 });
     const phraseFinding = await tellShot(context, page, /^“reckon”/);
-    const spellingFinding = await tellShot(context, page, /^British spelling/);
     const signOffFinding = await tellShot(context, page, /^Signing off/);
     await page.setViewportSize({ width: 1060, height: 700 });
     // Fix everything through the panel's own "Fix all" button.
@@ -247,12 +273,40 @@ export async function takeShots(): Promise<Shots> {
       boxBefore,
       boxAfter,
       phraseFinding,
-      spellingFinding,
       signOffFinding,
       sharedFindings,
       popup,
     };
-  } finally {
-    await context.close();
-  }
+  });
+}
+
+/** Device pixels per CSS pixel of the trailer's finding, which it shows at over four times its size. */
+const FINDING_SCALE = 6;
+
+/** How much of the finding's width the trailer shows, in CSS pixels: its words, not the space after. */
+const FINDING_WIDTH = 204;
+
+/** The trailer's one look at the panel: the post's line with "reckon" marked, and the fix's button. */
+export function takeTrailerFinding(): Promise<Buffer> {
+  return inStudio(FINDING_SCALE, async ({ context, openPanel }) => {
+    const page = await context.newPage();
+    await page.setViewportSize({ width: 352, height: 700 });
+    await page.goto(FORUM_ADDRESS);
+    await page.fill("#composer", TRAILER_POST);
+    await page.focus("#composer");
+    await openPanel();
+    await page.waitForTimeout(500);
+    const card = await panelPartBox(context, page, "tell", /^“reckon”/);
+    const line = await panelPartBox(context, page, "tell-where", /reckon/);
+    const margin = 6;
+    return page.screenshot({
+      clip: {
+        x: line.x - margin,
+        y: line.y - margin / 2,
+        width: FINDING_WIDTH,
+        // Down to the card's own edge, its border left out.
+        height: card.y + card.height - 1 - (line.y - margin / 2),
+      },
+    });
+  });
 }

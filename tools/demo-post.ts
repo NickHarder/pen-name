@@ -6,35 +6,47 @@ import { checkWriting, fixAll } from "../src/core/check-writing.ts";
 import type { TextRange } from "../src/core/types.ts";
 import { DEMO_POST } from "./promo-shots.ts";
 
-/** The post's tells as the extension finds them, the formats aside, overlaps merged. */
-const DEMO_CHECK = checkWriting(DEMO_POST);
-export const TELL_RANGES: TextRange[] = (() => {
-  const ranges = DEMO_CHECK.tells
+/** A post as the pictures show it: its text, its tells, and what "Fix all" makes of it. */
+export interface CheckedPost {
+  readonly text: string;
+  /** Where its tells are, the formats aside, overlaps merged. */
+  readonly tellRanges: readonly TextRange[];
+  /** The post as the extension's "Fix all" writes it. */
+  readonly fixed: string;
+}
+
+/** Check a post with the extension's own checks. */
+export function checkedPost(text: string): CheckedPost {
+  const check = checkWriting(text);
+  const ranges = check.tells
     .filter((tell) => tell.group !== "formats")
     .flatMap((tell) => tell.ranges)
     .map((range) => {
       // A range can take the spaces or line breaks beside a tell; light the words only.
-      const text = DEMO_POST.slice(range.start, range.end);
-      const leading = text.length - text.trimStart().length;
-      const trailing = text.length - text.trimEnd().length;
+      const written = text.slice(range.start, range.end);
+      const leading = written.length - written.trimStart().length;
+      const trailing = written.length - written.trimEnd().length;
       return { start: range.start + leading, end: range.end - trailing };
     })
     .filter((range) => range.end > range.start)
     .sort((first, second) => first.start - second.start);
-  const merged: TextRange[] = [];
+  const tellRanges: TextRange[] = [];
   for (const range of ranges) {
-    const last = merged[merged.length - 1];
+    const last = tellRanges.at(-1);
     if (last && range.start <= last.end) {
-      merged[merged.length - 1] = { start: last.start, end: Math.max(last.end, range.end) };
+      tellRanges[tellRanges.length - 1] = {
+        start: last.start,
+        end: Math.max(last.end, range.end),
+      };
     } else {
-      merged.push(range);
+      tellRanges.push(range);
     }
   }
-  return merged;
-})();
+  return { text, tellRanges, fixed: fixAll(check) };
+}
 
-/** The post as the extension's "Fix all" writes it. */
-export const FIXED_POST = fixAll(DEMO_CHECK);
+/** The store pictures' post. */
+export const STORE_POST = checkedPost(DEMO_POST);
 
 /** Text made safe for HTML, line breaks kept. */
 export function htmlOf(text: string): string {
@@ -46,13 +58,13 @@ export function htmlOf(text: string): string {
 }
 
 /** The post with each tell marked, the marks carrying ring ids under a prefix. */
-export function markedPostHtml(prefix: string): string {
+export function markedPostHtml(prefix: string, post: CheckedPost): string {
   let html = "";
   let copiedUpTo = 0;
-  TELL_RANGES.forEach((range, rangeIndex) => {
-    html += htmlOf(DEMO_POST.slice(copiedUpTo, range.start));
+  post.tellRanges.forEach((range, rangeIndex) => {
+    html += htmlOf(post.text.slice(copiedUpTo, range.start));
     // A mark spanning lines (the sign-off) is lit line by line.
-    const lines = DEMO_POST.slice(range.start, range.end).split("\n");
+    const lines = post.text.slice(range.start, range.end).split("\n");
     html += lines
       .map(
         (line) =>
@@ -61,7 +73,7 @@ export function markedPostHtml(prefix: string): string {
       .join("<br>");
     copiedUpTo = range.end;
   });
-  return html + htmlOf(DEMO_POST.slice(copiedUpTo));
+  return html + htmlOf(post.text.slice(copiedUpTo));
 }
 
 /** The marks' look: a light teal wash over an underline in the accent. */

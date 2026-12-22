@@ -91,9 +91,10 @@ and `node tools/make-promo-videos.ts` after `npm run build`:
 | `store/images/screenshot-5-privacy.png` | "Nothing leaves your browser." No account, no network requests, runs only when asked. |
 | `store/images/promo-tile-440x280.png` | Small promo tile: icon and name, full bleed in teal. |
 | `store/images/marquee-tile-1400x560.png` | Marquee tile, in teal: icon, name, "An extension by Nick Harder" and a close-up of the panel's findings. |
-| `store/promo-trailer.mp4` | 30 seconds, 1920x1080, with music in D major, for the listing's YouTube video: "Posting without your name?", each tell in a post lit one by one ("Your writing still signs it."), the family's blade cutting the post in two as the fixed one flies in ("Say it. Don't sign it."), a close-up of the fixes, the comparison with the usual writing, where it helps, and the end card with "An extension by Nick Harder". |
-| `store/promo-video.mp4` | 15 seconds, 1280x720, with music, for X and LinkedIn: the tells, the cut, the end card. |
+| `store/promo-trailer.mp4` | 30 seconds, 1920x1080, with music in D major, for the listing's YouTube video, one story in everyday words: "You post without your name." "But your words give you away." (the boss: "That's how Jamie talks!") "Pen Name shows you which words." "It swaps them for plain ones." (the boss: "Who wrote this?"), and the end card. |
+| `store/promo-video.mp4` | 15 seconds, 1280x720, with music, for X and LinkedIn, the same story with a one-line post: "Your words give you away." "Pen Name swaps them for plain ones." "Who wrote this?" |
 | `store/promo-short.mp4` | The same 15 seconds upright, 1080x1920, for Shorts, Reels and TikTok. |
 
 The tells lit in the videos and the fixed post are what the extension's own checks find and write.
+The boss and the name Jamie are made up.
 The captions are drafts for the owner's review.
