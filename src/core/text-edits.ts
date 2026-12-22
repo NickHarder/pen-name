@@ -60,7 +60,8 @@ const MID_SENTENCE_ABBREVIATION =
   /(?:^|[^\p{L}])(?:e\.?g|i\.?e|vs|cf|approx|incl|esp|no|fig|mr|mrs|ms|dr|prof|st)\.$/iu;
 
 /** Abbreviations that may end one: the next word's own capital says so. */
-const MAYBE_LAST_ABBREVIATION = /(?:^|[^\p{L}])(?:etc|[ap]\.m|inc|ltd|u\.s|u\.k|misc|ext)\.$/iu;
+const MAYBE_LAST_ABBREVIATION =
+  /(?:^|[^\p{L}])(?:etc|[ap]\.m|inc|ltd|u\.s|u\.k|misc|ext|ave|blvd|rd|ln)\.$/iu;
 
 /** The text just before an index, no further back than a check needs. */
 export function justBefore(text: string, index: number): string {
