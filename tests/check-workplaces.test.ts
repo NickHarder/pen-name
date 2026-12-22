@@ -58,6 +58,14 @@ describe("employers and schools named by the words around them", () => {
     ).toBe("I work at a company. My company is a mess, and my company's HR ignores me.");
   });
 
+  it("stays quick when a post names one a thousand times", () => {
+    const start = performance.now();
+    const { tells } = checkWriting("I work at Red Lobster. ".repeat(1500));
+    expect(tells.some((tell) => tell.label === "An employer: “Red Lobster”")).toBe(true);
+    // About 0.1 s; looking through all of them for each took 19 s.
+    expect(performance.now() - start).toBeLessThan(3000);
+  });
+
   it("drops a name that the words before it make needless", () => {
     expect(fixAll(checkWriting("My company (Gartner) wants us back."))).toBe(
       "My company wants us back.",

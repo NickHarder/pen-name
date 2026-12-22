@@ -393,22 +393,32 @@ export function findWorkplaces(
   repeats: ReadonlyMap<TakenDetail, readonly ChangedPlace[]>;
 } {
   const found: FoundWorkplace[] = [];
-  const used: TextRange[] = [];
   const replaced = new Set<TakenDetail>();
-  const overlaps = (first: TextRange, second: TextRange): boolean =>
-    first.start < second.end && second.start < first.end;
+  // Looked up by character: a post that names an employer a thousand times stays quick.
+  const used = new Uint8Array(text.length);
+  const takenAt = new Map<number, TakenDetail>();
+  for (const detail of taken) {
+    for (let index = detail.start; index < detail.end; index += 1) takenAt.set(index, detail);
+  }
+  const isUsed = (range: TextRange): boolean => used.subarray(range.start, range.end).includes(1);
+  const takenIn = (range: TextRange): Set<TakenDetail> => {
+    const details = new Set<TakenDetail>();
+    for (let index = range.start; index < range.end; index += 1) {
+      const detail = takenAt.get(index);
+      if (detail && !replaced.has(detail)) details.add(detail);
+    }
+    return details;
+  };
   /** Whether a name may be taken as an employer or a school here, over the details it overlaps. */
   const isFree = (range: TextRange, isSure: boolean): boolean =>
-    !used.some((other) => overlaps(range, other)) &&
-    taken
-      .filter((other) => !replaced.has(other) && overlaps(range, other))
-      .every((other) => {
-        const holdsAll = range.start <= other.start && other.end <= range.end;
-        const isLonger = range.end - range.start > other.end - other.start;
-        if (!holdsAll) return false;
-        if (other.category === "name" || other.category === "place") return isSure;
-        return isLonger && (other.category === "school" || other.category === "employer");
-      });
+    !isUsed(range) &&
+    [...takenIn(range)].every((other) => {
+      const holdsAll = range.start <= other.start && other.end <= range.end;
+      const isLonger = range.end - range.start > other.end - other.start;
+      if (!holdsAll) return false;
+      if (other.category === "name" || other.category === "place") return isSure;
+      return isLonger && (other.category === "school" || other.category === "employer");
+    });
   const add = (
     category: FoundWorkplace["category"],
     range: TextRange,
@@ -419,8 +429,8 @@ export function findWorkplaces(
       .filter((place, index) => index === 0 || isFree(place, true))
       .map((place, index) => changeAt(text, place, category, replacement, index === 0));
     for (const { range: changed } of changes) {
-      used.push(changed);
-      for (const other of taken) if (overlaps(changed, other)) replaced.add(other);
+      for (const other of takenIn(changed)) replaced.add(other);
+      used.fill(1, changed.start, changed.end);
     }
     found.push({
       category,
@@ -490,17 +500,21 @@ export function findWorkplaces(
     add("employer", place.range, employerReplacement(match.groups?.name ?? ""));
   }
   const repeats = new Map<TakenDetail, ChangedPlace[]>();
+  const looked = new Set<string>();
   for (const detail of taken) {
     if (replaced.has(detail)) continue;
     if (detail.category !== "employer" && detail.category !== "school") continue;
     const { category } = detail;
-    const again = placesOf(text, text.slice(detail.start, detail.end), detail)
+    const name = text.slice(detail.start, detail.end);
+    if (looked.has(name)) continue;
+    looked.add(name);
+    const again = placesOf(text, name, detail)
       .slice(1)
-      .filter((place) => ![...used, ...taken].some((other) => overlaps(place, other)))
+      .filter((place) => !isUsed(place) && takenIn(place).size === 0)
       .map((place) => changeAt(text, place, category, "", false));
     if (again.length === 0) continue;
     repeats.set(detail, again);
-    used.push(...again.map((change) => change.range));
+    for (const { range } of again) used.fill(1, range.start, range.end);
   }
   return { found, replaced, repeats };
 }
