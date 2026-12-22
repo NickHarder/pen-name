@@ -13,7 +13,7 @@ const REPOSITORY_ROOT = join(import.meta.dirname, "..");
 
 /** Stand-In's core files that find and replace details; the rest is about chat sites. */
 const DETECTOR_FILES =
-  /^(?:custom-terms|detect-[\w-]+|first-names|rewrite|sha256|stand-ins|text-tools|types)\.ts$/;
+  /^(?:custom-terms|detect-[\w-]+|first-names|foreign-words|rewrite|sha256|stand-ins|text-tools|types)\.ts$/;
 
 /** The tests of those files. */
 const TEST_FILES = ["custom-terms", "everyday-messages", "numbered-ids", "rewrite"];

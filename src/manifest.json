@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Pen Name",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Points out the writing habits that could give you away in an anonymous post, and fixes them. Nothing leaves your browser.",
   "minimum_chrome_version": "138",
   "icons": {
