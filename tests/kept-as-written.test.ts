@@ -28,6 +28,9 @@ describe("text with nothing to fix", () => {
     "The message queue is full.",
     "My soul mate has a keen eye.",
     "It was a quid pro quo.",
+    "It was a low key party.",
+    "We got a flat tire and pay a flat rate.",
+    "She kindly helped me.",
     // Acronyms and names.
     "The ATM ate my card.",
     "OSHA and HIPAA rules apply.",
@@ -50,6 +53,7 @@ describe("text with nothing to fix", () => {
     "It costs $19.99 and version 13.5 is out.",
     "The screen is 16:10.",
     "He said it was fine.\nOK",
+    "The apartment on 5th Ave. was great.",
   ]) {
     it(JSON.stringify(text), () => {
       const check = checkWriting(text, { spelling: "american" });
@@ -73,6 +77,16 @@ describe("fixes read as written", () => {
     ["It was bad, tbh lol.", "It was bad."],
     ["I hated it...  and then—bang—it broke", "I hated it, and then, bang, it broke"],
     ["lol\n\nThe end", "The end"],
+    ["This is lowkey the best one.", "This is the best one."],
+    ["Can you help?\n\nMike", "Can you help?"],
+    ["Can you help?\n- Sarah", "Can you help?"],
+    ['He\'s like "u knew who i was"', 'He\'s like "you knew who I was"'],
+    ["Kindly do the needful.", "Please do what is needed."],
+    ["Any advice? xx\n\nBeth", "Any advice?"],
+    ["See you there. x", "See you there."],
+    ["It was on 5th Ave. until it moved!!", "It was on 5th Ave. until it moved!"],
+    ["We live near Dallas.", "We live in Texas."],
+    ["We love our flat.", "We love our apartment."],
     ["It broke.\u00a0 Then it worked.", "It broke. Then it worked."],
   ] as const) {
     it(JSON.stringify(text), () => {
@@ -87,6 +101,12 @@ describe("fixes read as written", () => {
 });
 
 describe("long and hostile drafts", () => {
+  it("says so when a draft is too long to check", () => {
+    const check = checkWriting("I reckon so. ".repeat(10_000));
+    expect(check.isTooLong).toBe(true);
+    expect(check.tells).toEqual([]);
+  });
+
   it("compares with a long usual writing once, not at every keystroke", () => {
     const usualWriting = "I realise it's partly my fault, but they keep moving things... ".repeat(
       700,

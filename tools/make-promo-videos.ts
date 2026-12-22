@@ -4,11 +4,10 @@
  * brand codes (the icon in the corner from the first frame, the subtract blade that cuts the old
  * thing in two, the shared end card with "An extension by Nick Harder"):
  *
- * - `promo-trailer.mp4`: 40 seconds, 1920x1080, with music (`tools/promo-music.ts`, in D major),
+ * - `promo-trailer.mp4`: 30 seconds, 1920x1080, with music (`tools/promo-music.ts`, in D major),
  *   for the listing's YouTube video: a post about to go up without a name, each habit that could
- *   give its writer away lit one by one ("Your writing still signs it."); the panel listing them;
- *   the subtract, which cuts the post in two and brings in the fixed one ("Say it. Don't sign
- *   it."); the comparison with the usual writing; where it works; the end card.
+ *   give its writer away lit one by one ("Your writing still signs it."); the subtract, which cuts the post in two and brings in the
+ *   fixed one ("Say it. Don't sign it."); the panel naming two tells; the comparison with the usual writing; where it works; the end card.
  * - `promo-video.mp4`: 15 seconds, 1280x720, with music, for X and LinkedIn: the tells, the
  *   subtract, the end card.
  * - `promo-short.mp4`: the same 15 seconds upright, 1080x1920, for Shorts, Reels and TikTok.
@@ -60,8 +59,7 @@ const STILLS_ARGUMENT_INDEX = process.argv.indexOf("--stills");
 const STILLS_FOLDER =
   STILLS_ARGUMENT_INDEX >= 0 ? process.argv[STILLS_ARGUMENT_INDEX + 1] : undefined;
 
-/** Pen Name's teal and light teal (`src/icons/icon.svg`), and the family's muted text. */
-const MUTED_COLOR = "#666a76";
+/** Pen Name's teal and light teal (`src/icons/icon.svg`). */
 const ACCENT_COLOR = "#0f6273";
 const BRIGHT_ACCENT_COLOR = "#86d0db";
 
@@ -97,7 +95,7 @@ const PLACES = [
 ];
 
 /** The scenes, in order; a cut plays some of them. */
-const SCENE_NAMES = ["details", "hold", "swap", "control", "sites", "close"] as const;
+const SCENE_NAMES = ["details", "swap", "hold", "control", "sites", "close"] as const;
 type SceneName = (typeof SCENE_NAMES)[number];
 
 /** A cut of the video: when each scene starts and ends, its stage, its size and its file. */
@@ -113,21 +111,21 @@ interface Cut {
 /** The trailer: the plan's beat sheet. */
 const TRAILER_CUT: Cut = {
   fileName: "promo-trailer.mp4",
-  totalSeconds: 40,
+  totalSeconds: 30,
   upright: false,
   scale: 1.5,
   sceneSeconds: {
-    details: [0, 8],
-    hold: [8, 14],
-    swap: [14, 21],
-    control: [21, 27],
-    sites: [27, 33],
-    close: [33, 40],
+    details: [0, 5],
+    swap: [5, 10.5],
+    hold: [10.5, 15.5],
+    control: [15.5, 20.5],
+    sites: [20.5, 25],
+    close: [25, 30],
   },
 };
 
 /** The 15-second cuts: the tells, the swap, the end card. */
-const SHORT_SCENES = { details: [0, 5.5], swap: [5.5, 10], close: [10, 15] } as const;
+const SHORT_SCENES = { details: [0, 4.2], swap: [4.2, 10], close: [10, 15] } as const;
 const SHORT_CUT: Cut = {
   fileName: "promo-video.mp4",
   totalSeconds: 15,
@@ -144,7 +142,7 @@ const UPRIGHT_CUT: Cut = {
 };
 
 /** The swap scene's moments, in seconds from its start in the trailer. */
-const SWAP_MOMENTS = { subtract: 0.6, after: 1.2, sub: 3.2 } as const;
+const SWAP_MOMENTS = { subtract: 0.6, after: 1.2, sub: 3.4 } as const;
 
 /** How long `flownIn` and `slammedIn` take to land, in seconds (`tools/promo-stage.ts`). */
 const FLY_IN_SECONDS = 0.5;
@@ -154,7 +152,7 @@ const SLAM_SECONDS = 0.15;
 function musicPlanOf(cut: Cut): MusicPlan {
   const swap = cut.sceneSeconds.swap ?? [0, 0];
   const close = cut.sceneSeconds.close ?? [cut.totalSeconds, cut.totalSeconds];
-  const trailerSwap = TRAILER_CUT.sceneSeconds.swap ?? [0, 7];
+  const trailerSwap = TRAILER_CUT.sceneSeconds.swap ?? [0, 5.5];
   const pace = (swap[1] - swap[0]) / (trailerSwap[1] - trailerSwap[0]);
   const subtractAt = swap[0] + SWAP_MOMENTS.subtract * pace;
   return {
@@ -275,12 +273,17 @@ function postHtml(prefix: string, layout: Layout): string {
     <div class="at post" id="${prefix}-post-after" style="${style};opacity:0"><div class="post-head">Create a post \u00b7 posting as throwaway_8812</div>${htmlOf(FIXED_POST)}</div>`;
 }
 
-/** The panel on the right of the wide stage, larger than life. */
-const PANEL_SCALE = 1.05;
-const PANEL_WIDTH_PIXELS = cssWidthOf(shots.panel) * PANEL_SCALE;
-const PANEL_PLACE = { left: 1280 - 70 - PANEL_WIDTH_PIXELS, top: 36 };
+/** The close-up of the panel on the right of the wide stage, over twice its size on a page. */
+const CLOSE_UP_WIDTH = 660;
+const CLOSE_UP_LEFT = 1280 - 60 - CLOSE_UP_WIDTH;
 
-/** What the panel's fixes say, one line each, beside it in the hold scene. */
+/** Where a close-up's top goes, to stand in the middle of the stage. */
+function closeUpTop(picture: Buffer): number {
+  const height = (picture.readUInt32BE(20) / 2) * (CLOSE_UP_WIDTH / cssWidthOf(picture));
+  return Math.max(40, Math.round((stageSize.height - height) / 2));
+}
+
+/** What fixes do, one line each, beside the close-up in the hold scene. */
 const HOLD_LINES = [
   "\u201cI reckon\u201d becomes \u201cI think\u201d.",
   "Colour becomes color.",
@@ -300,14 +303,10 @@ function stageHtmlOf(layout: Layout, upright: boolean): string {
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><style>
   ${familyFontFaceCss(REPOSITORY_ROOT)}
   ${familyStageCss(layout.width, layout.height)}
-  .caption { font-size: ${layout.captionSize}px; font-weight: 800; letter-spacing: -0.025em; line-height: 1.08; padding: 0 40px; }
-  .sub { font-size: 27px; font-weight: 500; color: ${MUTED_COLOR}; line-height: 1.35; padding: 0 40px; }
-  .window { border-radius: 14px; overflow: hidden; box-shadow: 0 24px 60px rgba(40, 36, 28, .22); }
   .post { background: #fff; border-radius: 20px; padding: 22px 30px 26px; font-family: system-ui, sans-serif; line-height: 1.5; color: #1c1f23; box-shadow: 0 24px 60px rgba(40, 36, 28, .22); isolation: isolate; }
   .post-head { font-size: 0.62em; font-weight: 600; color: #5a6b7d; margin-bottom: 10px; }
   .mark { position: relative; display: inline-block; padding: 0 2px; line-height: 1.25; }
   .mark-glow { position: absolute; inset: 0; z-index: -1; opacity: 0; background: rgba(134, 208, 219, .55); border-bottom: 4px solid ${ACCENT_COLOR}; border-radius: 5px; }
-  .place { display: inline-block; margin: 10px 12px; padding: 16px 28px; border-radius: 999px; background: #fff; font-size: 36px; font-weight: 700; box-shadow: 0 10px 30px rgba(40, 36, 28, .14); }
 </style></head><body>
   ${cornerIconHtml(BRAND)}
 
@@ -322,11 +321,11 @@ function stageHtmlOf(layout: Layout, upright: boolean): string {
     upright
       ? ""
       : `<div class="scene" id="hold">
-    <div class="at" style="left:80px;top:150px;width:${PANEL_PLACE.left - 110}px">
-      <div class="caption pop" id="hold-caption" style="padding:0">Pen Name<br>points them out.</div>
+    <div class="at" style="left:80px;top:150px;width:${CLOSE_UP_LEFT - 110}px">
+      <div class="caption pop" id="hold-caption" style="padding:0">A fix for<br>every tell.</div>
       ${HOLD_LINES.map((line, lineIndex) => `<div class="sub pop" id="hold-line-${lineIndex}" style="padding:0;margin-top:${lineIndex === 0 ? 40 : 12}px">${line}</div>`).join("")}
     </div>
-    <img class="at window pop" id="hold-panel" src="${dataAddressOf(shots.panel, "image/png")}" style="left:${PANEL_PLACE.left}px;top:${PANEL_PLACE.top}px;width:${PANEL_WIDTH_PIXELS}px" alt="">
+    <img class="at window pop" id="hold-panel" src="${dataAddressOf(shots.findings, "image/png")}" style="left:${CLOSE_UP_LEFT}px;top:${closeUpTop(shots.findings)}px;width:${CLOSE_UP_WIDTH}px" alt="">
   </div>`
   }
 
@@ -341,11 +340,11 @@ function stageHtmlOf(layout: Layout, upright: boolean): string {
     upright
       ? ""
       : `<div class="scene" id="control">
-    <div class="at" style="left:80px;top:150px;width:${PANEL_PLACE.left - 110}px">
+    <div class="at" style="left:80px;top:150px;width:${CLOSE_UP_LEFT - 110}px">
       <div class="caption pop" id="control-caption" style="padding:0">Compare it with how you usually write.</div>
       <div class="sub pop" id="control-sub" style="padding:0;margin-top:28px">Paste your own writing once. It never leaves your browser.</div>
     </div>
-    <img class="at window pop" id="control-panel" src="${dataAddressOf(shots.panelWithUsualWriting, "image/png")}" style="left:${PANEL_PLACE.left}px;top:${PANEL_PLACE.top}px;width:${PANEL_WIDTH_PIXELS}px" alt="">
+    <img class="at window pop" id="control-panel" src="${dataAddressOf(shots.sharedFindings, "image/png")}" style="left:${CLOSE_UP_LEFT}px;top:${closeUpTop(shots.sharedFindings)}px;width:${CLOSE_UP_WIDTH}px" alt="">
   </div>
 
   <div class="scene" id="sites">
@@ -353,7 +352,7 @@ function stageHtmlOf(layout: Layout, upright: boolean): string {
     <div class="at centered" style="top:220px;padding:0 110px">
       ${PLACES.map((name, placeIndex) => `<span class="place pop" id="place-${placeIndex}">${name}</span>`).join("")}
     </div>
-    <div class="at centered sub pop" id="sites-sub" style="top:520px">Click the button, right-click the box, or press Alt+Shift+P.</div>
+    <div class="at centered sub pop" id="sites-sub" style="top:520px">Click the button, right-click the box, or press Alt+Shift+K.</div>
   </div>`
   }
 
@@ -368,7 +367,6 @@ function animationsOf(cut: Cut): StageAnimation[] {
   const animations: StageAnimation[] = [];
   const closeStart = cut.sceneSeconds.close?.[0] ?? cut.totalSeconds;
   const ringCount = TELL_RANGES.length;
-  const ringGap = Math.min(0.4, 4.6 / ringCount);
   animations.push(cornerIconShown(closeStart));
   for (const sceneName of SCENE_NAMES) {
     const sceneTimes = cut.sceneSeconds[sceneName];
@@ -381,9 +379,13 @@ function animationsOf(cut: Cut): StageAnimation[] {
     animations.push(sceneShown(`#${sceneName}`, startSeconds, endSeconds, cut.totalSeconds));
     if (sceneName === "details") {
       // Each mark at least six frames after the last, so they read as a sequence, never a stutter.
-      const ringGapInCut = Math.max(6 / 30, ringGap * pace);
-      const ringAt = (ringIndex: number): number => at(0.5) + ringIndex * ringGapInCut;
-      const countAt = ringAt(ringCount) + 0.4 * pace;
+      const ringGap = 6 / 30;
+      // The answer lands at three seconds, so tells light up two or more at a time if they must.
+      const countAt = Math.min(3, at(2.8));
+      const steps = Math.floor((countAt - 0.3 - 0.3) / ringGap);
+      const ringsAtOnce = Math.ceil(ringCount / steps);
+      const ringAt = (ringIndex: number): number =>
+        0.3 + Math.floor(ringIndex / ringsAtOnce) * ringGap;
       // The question is on screen with the post from the scene's first frame, and gives way to
       // the answer in the same frame the answer lands.
       animations.push(shownUntil("#details-question", startSeconds, countAt));
@@ -397,7 +399,7 @@ function animationsOf(cut: Cut): StageAnimation[] {
       animations.push(shownOnCut("#hold-caption", startSeconds));
       animations.push(poppedIn("#hold-panel", at(0.4), "translateY(60px) scale(.94)"));
       HOLD_LINES.forEach((_line, lineIndex) => {
-        animations.push(poppedIn(`#hold-line-${lineIndex}`, at(1.6 + lineIndex * 0.9)));
+        animations.push(poppedIn(`#hold-line-${lineIndex}`, at(1.3 + lineIndex * 0.8)));
       });
     }
     if (sceneName === "swap") {
@@ -420,7 +422,7 @@ function animationsOf(cut: Cut): StageAnimation[] {
     if (sceneName === "control") {
       animations.push(shownOnCut("#control-caption", startSeconds));
       animations.push(poppedIn("#control-panel", at(0.4), "translateY(60px) scale(.94)"));
-      animations.push(poppedIn("#control-sub", at(1.8)));
+      animations.push(poppedIn("#control-sub", at(2.4)));
     }
     if (sceneName === "sites") {
       animations.push(shownOnCut("#sites-caption", startSeconds));

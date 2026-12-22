@@ -83,6 +83,19 @@ function overlapOf(first: DOMRect, second: DOMRect): number {
   return Math.max(0, width) * Math.max(0, height);
 }
 
+/** The page's open modal dialog an element is in, looking out through shadow roots. */
+function modalDialogAround(element: Element): Element | null {
+  for (let inside: Element | null = element; inside; ) {
+    const dialog = inside.closest("dialog:modal");
+    if (dialog) {
+      return dialog;
+    }
+    const root: Node = inside.getRootNode();
+    inside = "host" in root ? (root.host as Element) : null;
+  }
+  return null;
+}
+
 /** The one open panel on this page. */
 export class Panel {
   private readonly host: HTMLElement;
@@ -226,7 +239,7 @@ export class Panel {
    * page's own open dialog when the box is in one, since such a dialog blocks all outside it.
    */
   private show(): void {
-    const dialog = this.composer?.closest("dialog:modal");
+    const dialog = this.composer && modalDialogAround(this.composer);
     const parent = dialog?.ownerDocument === this.document ? dialog : this.document.documentElement;
     if (this.host.parentNode !== parent) {
       parent.append(this.host);

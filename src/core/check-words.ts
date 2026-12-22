@@ -79,6 +79,28 @@ function isJoined(place: Place): boolean {
   return /^\s+(?:and|or)\b/i.test(place.after) || /\b(?:not|and|or)\s+$/i.test(place.before);
 }
 
+/** Filler ("it's lowkey good"), not a word for what something is like ("a low key party"). */
+function isNotDescribing(place: Place): boolean {
+  return (
+    !/\b(?:a|the|very|really|pretty)\s+$/i.test(place.before) &&
+    !(place.closesClause && !place.afterComma)
+  );
+}
+
+/** Someone's home, not a flat tyre, rate or screen. */
+function isAHome(place: Place): boolean {
+  return (
+    /\b(?:my|our|his|her|their|in the|to the|from the|of the)\s+$/i.test(place.before) &&
+    (place.closesClause ||
+      /^\s+(?:is|was|has|with|and|for|in|on|at|above|below)\b/i.test(place.after))
+  );
+}
+
+/** In capitals, as the initials are written. */
+function isInCapitals(place: Place): boolean {
+  return place.written === place.written.toUpperCase();
+}
+
 /** In lowercase, not the acronym or name the same letters make (ATM, RN, BC, Ty). */
 function isLowercase(place: Place): boolean {
   return place.written === place.written.toLowerCase();
@@ -172,17 +194,17 @@ const PET_PHRASES = withPatterns([
   {
     phrase: "lowkey",
     replacement: "",
-    when: (place) => !/\b(?:a|the|very|pretty|was|is)\s+$/i.test(place.before),
+    when: isNotDescribing,
   },
   {
     phrase: "low key",
     replacement: "",
-    when: (place) => !/\b(?:a|the|very|pretty|really|was|is|it)\s+$/i.test(place.before),
+    when: isNotDescribing,
   },
   {
     phrase: "highkey",
     replacement: "",
-    when: (place) => !/\b(?:a|the|very|pretty|was|is)\s+$/i.test(place.before),
+    when: isNotDescribing,
   },
   { phrase: "deadass", replacement: "", when: isFillerAdverb },
   { phrase: "fr", replacement: "", when: (place) => place.closesClause && isLowercase(place) },
@@ -252,6 +274,9 @@ const SHORTHAND = withPatterns([
   { phrase: "obv", replacement: "obviously" },
   { phrase: "abt", replacement: "about" },
   { phrase: "thx", replacement: "thanks" },
+  { phrase: "gr8", replacement: "great" },
+  { phrase: "l8r", replacement: "later" },
+  { phrase: "2nite", replacement: "tonight" },
   { phrase: "ty", replacement: "thanks", when: isLowercase },
   { phrase: "np", replacement: "no problem", when: isLowercase },
   { phrase: "yall", replacement: "you all" },
@@ -264,6 +289,24 @@ const SHORTHAND = withPatterns([
 
 /** Words that place a writer in one region, and a word anyone would use. */
 const REGIONAL_WORDS = withPatterns([
+  { phrase: "flat", replacement: "apartment", region: "the UK or Ireland", when: isAHome },
+  { phrase: "car park", replacement: "parking lot", region: "the UK, Ireland or Australia" },
+  { phrase: "estate agent", replacement: "real estate agent", region: "the UK or Ireland" },
+  { phrase: "solicitor", replacement: "lawyer", region: "the UK, Ireland or Australia" },
+  { phrase: "made redundant", replacement: "laid off", region: "the UK, Ireland or Australia" },
+  { phrase: "council tax", replacement: undefined, region: "the UK" },
+  { phrase: "nhs", replacement: undefined, region: "the UK", when: isInCapitals },
+  { phrase: "401k", replacement: undefined, region: "the US" },
+  { phrase: "401(k)", replacement: undefined, region: "the US" },
+  { phrase: "sophomore", replacement: undefined, region: "the US" },
+  { phrase: "centrelink", replacement: undefined, region: "Australia" },
+  { phrase: "revert back", replacement: "reply", region: "South Asia" },
+  {
+    phrase: "kindly",
+    replacement: "please",
+    region: "South Asia or Africa",
+    when: (place) => place.opensClause && !place.closesClause,
+  },
   { phrase: "y'all", replacement: "you all", region: "the US South" },
   { phrase: "all y'all", replacement: "all of you", region: "the US South" },
   { phrase: "fixing to", replacement: "about to", region: "the US South" },
@@ -500,7 +543,7 @@ function checkHabits(
       // A lone "r" or "u" is often a list letter or a variable; only count it between words.
       if (
         habit.phrase.length === 1 &&
-        !(/\p{L}\s+$/u.test(place.before) && /^\s+\p{L}/u.test(place.after))
+        !(/(?:^|[\p{L},.!?]\s+)["“(]?$/u.test(place.before) && /^\s+\p{L}/u.test(place.after))
       ) {
         return [];
       }

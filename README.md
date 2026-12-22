@@ -7,7 +7,7 @@ A sibling of Stand-In: Stand-In hides facts about you from an AI chat; Pen Name 
 write, wherever you post (a throwaway account, a forum, an employer review, a tip).
 
 - **Opened when asked, never on its own**: the toolbar button ("Check what I'm writing"), the
-  right-click item on a text box, or Alt+Shift+P. Each puts the content script in the current tab
+  right-click item on a text box, or Alt+Shift+K. Each puts the content script in the current tab
   through `activeTab`; the extension has no host permissions and no content script in its manifest.
 - **The panel** (bottom right, in a closed shadow root) lists the tells of the focused box, grouped:
   details about you (Stand-In's detectors), phrases from your usual writing, pet phrases and

@@ -46,7 +46,12 @@ export interface WritingCheck {
   readonly level: GiveawayLevel;
   /** How many words the draft has. */
   readonly wordCount: number;
+  /** Whether it was too long to check; it then has no tells. */
+  readonly isTooLong: boolean;
 }
+
+/** The longest draft checked, in characters: a long novel chapter, and quick enough to type in. */
+export const LONGEST_DRAFT = 100_000;
 
 /** The shortest a shared phrase is, in words. */
 const SHORTEST_SHARED_PHRASE = 3;
@@ -210,6 +215,9 @@ function levelOf(score: number): GiveawayLevel {
 
 /** Check a draft: its tells, compared with the usual writing, and how much it gives away. */
 export function checkWriting(text: string, options: CheckOptions = {}): WritingCheck {
+  if (text.length > LONGEST_DRAFT) {
+    return { text, tells: [], score: 0, level: "none", wordCount: 0, isTooLong: true };
+  }
   const groupsTurnedOff = options.groupsTurnedOff ?? new Set<TellGroup>();
   const usualWriting = options.usualWriting?.trim() ?? "";
   const usualKeys = usualWriting
@@ -235,7 +243,14 @@ export function checkWriting(text: string, options: CheckOptions = {}): WritingC
     (sum, tell) => sum + tell.weight * (tell.alsoInUsualWriting && tell.group !== "usual" ? 2 : 1),
     0,
   );
-  return { text, tells, score, level: levelOf(score), wordCount: wordsOf(text).length };
+  return {
+    text,
+    tells,
+    score,
+    level: levelOf(score),
+    wordCount: wordsOf(text).length,
+    isTooLong: false,
+  };
 }
 
 /** The draft with one tell's edits made. */

@@ -462,6 +462,33 @@ describe("the writing pad", () => {
   });
 });
 
+describe("the shortcut", () => {
+  it("is really assigned by Chrome on a fresh install, and named as it is", async () => {
+    const commands = await worker.evaluate(() => chrome.commands.getAll());
+    const shortcut = commands.find((command) => command.name === "check-writing")?.shortcut;
+    expect(shortcut).toBeTruthy();
+    for (const name of ["popup", "welcome"]) {
+      const page = await context.newPage();
+      await page.goto(`chrome-extension://${extensionId}/${name}.html`);
+      await expect.poll(() => page.textContent("[data-shortcut]")).toBe(shortcut);
+      await page.close();
+    }
+  });
+
+  it("isn't mentioned when there is none", async () => {
+    for (const name of ["popup", "welcome"]) {
+      const page = await context.newPage();
+      await page.addInitScript(() => {
+        chrome.commands.getAll = (() => Promise.resolve([])) as typeof chrome.commands.getAll;
+      });
+      await page.goto(`chrome-extension://${extensionId}/${name}.html`);
+      await expect.poll(() => page.locator("[data-shortcut-mention]:visible").count()).toBe(0);
+      expect(await page.locator("[data-shortcut-mention]").count()).toBeGreaterThan(0);
+      await page.close();
+    }
+  });
+});
+
 describe("the welcome page", () => {
   it("fixes the example, lets Ctrl+Z take it back, and stays on the keyboard", async () => {
     const page = await context.newPage();
