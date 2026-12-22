@@ -53,9 +53,22 @@ function nearBefore(text: string, start: number): number {
   return near ? start - near[0].length : start;
 }
 
+/** The longest a detail can be without a space: a long access token. */
+const LONGEST_UNBROKEN_DETAIL = 4_000;
+
+/**
+ * The text with each longer unbroken run (a pasted file, a picture as text) blanked, letter for
+ * letter: the detectors would find nothing in it, and take seconds to.
+ */
+function withoutUnbrokenRuns(text: string): string {
+  return text.replace(/\S+/g, (run) =>
+    run.length > LONGEST_UNBROKEN_DETAIL ? " ".repeat(run.length) : run,
+  );
+}
+
 /** One tell per detail, each with the change Stand-In would make. */
 export function checkDetails(text: string): FoundTell[] {
-  const changes = findChanges(text).filter(
+  const changes = findChanges(withoutUnbrokenRuns(text)).filter(
     (change) =>
       change.category !== "name" || !isStreetWord(text, change.startIndex, change.original),
   );
