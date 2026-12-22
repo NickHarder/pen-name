@@ -3,86 +3,223 @@
  * laughter. Each entry is matched as whole words, case aside, and says what it becomes when fixed:
  * a plainer word, or nothing.
  */
-import { escapeForPattern, findAll, inCapitalsOf, removalEdit } from "./text-edits.ts";
-import type { FoundTell, TellGroup, TextEdit } from "./types.ts";
+import {
+  escapeForPattern,
+  findAll,
+  inCapitalsOf,
+  justBefore,
+  removalEdit,
+  startsSentence,
+} from "./text-edits.ts";
+import type { FoundTell, TellGroup, TextEdit, TextRange } from "./types.ts";
+
+/** Where one match of a phrase stands, for the entries whose meaning depends on it. */
+interface Place {
+  /** The words as written. */
+  readonly written: string;
+  /** The text just before. */
+  readonly before: string;
+  /** The text just after. */
+  readonly after: string;
+  /** Whether it opens a sentence, or follows a comma, a bracket or a joining word. */
+  readonly opensClause: boolean;
+  /** Whether a mark, a line break or the draft's end follows. */
+  readonly closesClause: boolean;
+  /** Whether a comma comes right before. */
+  readonly afterComma: boolean;
+}
 
 /** One word habit. `replacement` undefined leaves it to the writer; "" removes it. */
 interface WordHabit {
   readonly phrase: string;
-  readonly replacement: string | undefined;
+  readonly replacement: string | undefined | ((place: Place) => string);
   /** For regional words, where it is from. */
   readonly region?: string;
+  /** Whether the words are the habit here, and not said for their plain meaning. */
+  readonly when?: (place: Place) => boolean;
+}
+
+/** Said as an aside, at a clause's edge: "to be honest, it broke", not "you have to be honest". */
+function isAside(place: Place): boolean {
+  return (
+    (place.opensClause && !/^\s+(?:to|with|about|and|or)\b/i.test(place.after)) ||
+    endsAsAside(place)
+  );
+}
+
+/** Closing a clause as an aside: after a comma, or with no verb before that needs the words. */
+function endsAsAside(place: Place): boolean {
+  return (
+    place.closesClause &&
+    (place.afterComma ||
+      !/\b(?:have|has|had|need|needs|want|wants|try|trying|tried|going|got|ought|used|able|supposed|hard|important|best|better|easier|how|not|and|or|be|a|an|the|my|your|his|her|their)\s+$/i.test(
+        place.before,
+      ))
+  );
+}
+
+/** Said by itself, a clause of its own: "Just my two cents." */
+function isWholeClause(place: Place): boolean {
+  return place.opensClause && place.closesClause;
+}
+
+/**
+ * An adverb used as filler: "it literally broke", "it broke, literally", but not "he answered
+ * honestly", where it carries the meaning, nor "Definitely." as a whole answer.
+ */
+function isFillerAdverb(place: Place): boolean {
+  if (place.opensClause && place.after.startsWith(",")) {
+    return true;
+  }
+  return place.closesClause ? place.afterComma : !isJoined(place);
+}
+
+/** Whether the word is one of a pair ("honestly and openly"). */
+function isJoined(place: Place): boolean {
+  return /^\s+(?:and|or)\b/i.test(place.after) || /\b(?:not|and|or)\s+$/i.test(place.before);
+}
+
+/** In lowercase, not the acronym or name the same letters make (ATM, RN, BC, Ty). */
+function isLowercase(place: Place): boolean {
+  return place.written === place.written.toLowerCase();
+}
+
+/** "I think" for an opinion marker that opens a clause; elsewhere the marker just goes. */
+function openingOpinion(place: Place): string {
+  return place.opensClause && (!place.closesClause || place.after.startsWith(",")) ? "I think" : "";
+}
+
+/** At a sentence's start with its subject next: "At the end of the day we won." */
+function startsWithSubject(place: Place): boolean {
+  return place.opensClause && /^\s+(?:it|that|this|you|we|they)\b/i.test(place.after);
+}
+
+/** "ur" is "you're" before what someone is or does, and "your" before what they have. */
+function yourOrYouAre(place: Place): string {
+  return /^\s+(?:welcome|right|wrong|not|so|a|an|the|gonna|going|just|being|doing|making|getting|too|very|all)\b/i.test(
+    place.after,
+  )
+    ? "you're"
+    : "your";
+}
+
+/** Not followed by any of these words. */
+function notBefore(words: RegExp): (place: Place) => boolean {
+  return (place) => !words.test(place.after);
 }
 
 /** Filler and pet phrases many people lean on, and what each becomes. */
-const PET_PHRASES: readonly WordHabit[] = [
-  { phrase: "to be honest", replacement: "" },
-  { phrase: "to be fair", replacement: "" },
-  { phrase: "honestly", replacement: "" },
-  { phrase: "literally", replacement: "" },
-  { phrase: "basically", replacement: "" },
-  { phrase: "genuinely", replacement: "" },
-  { phrase: "definitely", replacement: "" },
-  { phrase: "totally", replacement: "" },
-  { phrase: "at the end of the day", replacement: "in the end" },
-  { phrase: "for what it's worth", replacement: "" },
-  { phrase: "in my humble opinion", replacement: "I think" },
-  { phrase: "in my opinion", replacement: "I think" },
-  { phrase: "that being said", replacement: "still" },
-  { phrase: "having said that", replacement: "still" },
-  { phrase: "needless to say", replacement: "" },
-  { phrase: "if you will", replacement: "" },
-  { phrase: "if that makes sense", replacement: "" },
-  { phrase: "just saying", replacement: "" },
-  { phrase: "just my two cents", replacement: "" },
-  { phrase: "just my 2 cents", replacement: "" },
-  { phrase: "my two cents", replacement: "" },
-  { phrase: "hands down", replacement: "" },
-  { phrase: "long story short", replacement: "" },
-  { phrase: "the thing is", replacement: "" },
-  { phrase: "for the record", replacement: "" },
-  { phrase: "no offense", replacement: "" },
-  { phrase: "no offence", replacement: "" },
-  { phrase: "not gonna lie", replacement: "" },
-  { phrase: "as it were", replacement: "" },
-  { phrase: "to be perfectly honest", replacement: "" },
-  { phrase: "full stop", replacement: "" },
+const PET_PHRASES = withPatterns([
+  { phrase: "to be honest", replacement: "", when: isAside },
+  { phrase: "to be fair", replacement: "", when: isAside },
+  { phrase: "honestly", replacement: "", when: isFillerAdverb },
+  { phrase: "literally", replacement: "", when: isFillerAdverb },
+  { phrase: "basically", replacement: "", when: isFillerAdverb },
+  { phrase: "genuinely", replacement: "", when: isFillerAdverb },
+  { phrase: "definitely", replacement: "", when: isFillerAdverb },
+  { phrase: "totally", replacement: "", when: isFillerAdverb },
+  {
+    phrase: "at the end of the day",
+    replacement: "in the end",
+    when: (place) => /^\s*,/.test(place.after) || startsWithSubject(place),
+  },
+  { phrase: "for what it's worth", replacement: "", when: isAside },
+  { phrase: "in my humble opinion", replacement: openingOpinion },
+  { phrase: "in my opinion", replacement: openingOpinion },
+  { phrase: "that being said", replacement: "still", when: (place) => place.opensClause },
+  { phrase: "having said that", replacement: "still", when: (place) => place.opensClause },
+  { phrase: "needless to say", replacement: "", when: isAside },
+  {
+    phrase: "if you will",
+    replacement: "",
+    when: (place) => place.afterComma && place.closesClause,
+  },
+  { phrase: "if that makes sense", replacement: "", when: isAside },
+  { phrase: "just saying", replacement: "", when: isWholeClause },
+  { phrase: "just my two cents", replacement: "", when: isWholeClause },
+  { phrase: "just my 2 cents", replacement: "", when: isWholeClause },
+  { phrase: "my two cents", replacement: "", when: isWholeClause },
+  {
+    phrase: "hands down",
+    replacement: "",
+    when: (place) => place.afterComma || /^\s+the\b/i.test(place.after),
+  },
+  { phrase: "long story short", replacement: "", when: (place) => place.opensClause },
+  {
+    phrase: "the thing is",
+    replacement: "",
+    when: (place) =>
+      place.opensClause && /^(?:,|\s+(?:I|you|we|they|he|she|it|there)\b)/i.test(place.after),
+  },
+  {
+    phrase: "for the record",
+    replacement: "",
+    when: (place) =>
+      isAside(place) && !/^\s+(?:books?|label|company|store|player)\b/i.test(place.after),
+  },
+  { phrase: "no offense", replacement: "", when: isAside },
+  { phrase: "no offence", replacement: "", when: isAside },
+  { phrase: "not gonna lie", replacement: "", when: isAside },
+  { phrase: "as it were", replacement: "", when: isAside },
+  { phrase: "to be perfectly honest", replacement: "", when: isAside },
+  {
+    phrase: "full stop",
+    replacement: "",
+    when: (place) => place.closesClause && /[.,]\s*$/.test(place.before),
+  },
   { phrase: "anyways", replacement: "anyway" },
   { phrase: "irregardless", replacement: "regardless" },
-  { phrase: "lowkey", replacement: "" },
-  { phrase: "low key", replacement: "" },
-  { phrase: "highkey", replacement: "" },
-  { phrase: "deadass", replacement: "" },
-  { phrase: "fr", replacement: "" },
-  { phrase: "no cap", replacement: "" },
-];
+  {
+    phrase: "lowkey",
+    replacement: "",
+    when: (place) => !/\b(?:a|the|very|pretty|was|is)\s+$/i.test(place.before),
+  },
+  {
+    phrase: "low key",
+    replacement: "",
+    when: (place) => !/\b(?:a|the|very|pretty|really|was|is|it)\s+$/i.test(place.before),
+  },
+  {
+    phrase: "highkey",
+    replacement: "",
+    when: (place) => !/\b(?:a|the|very|pretty|was|is)\s+$/i.test(place.before),
+  },
+  { phrase: "deadass", replacement: "", when: isFillerAdverb },
+  { phrase: "fr", replacement: "", when: (place) => place.closesClause && isLowercase(place) },
+  {
+    phrase: "no cap",
+    replacement: "",
+    when: (place) =>
+      place.closesClause && !/\b(?:has|have|is|with|there's|had|was)\s+$/i.test(place.before),
+  },
+]);
 
 /** Internet shorthand, and what each means in full. */
-const SHORTHAND: readonly WordHabit[] = [
+const SHORTHAND = withPatterns([
   { phrase: "tbh", replacement: "" },
   { phrase: "tbf", replacement: "" },
-  { phrase: "imo", replacement: "I think" },
-  { phrase: "imho", replacement: "I think" },
+  { phrase: "imo", replacement: openingOpinion },
+  { phrase: "imho", replacement: openingOpinion },
   { phrase: "fwiw", replacement: "" },
   { phrase: "afaik", replacement: "as far as I know" },
   { phrase: "iirc", replacement: "if I remember right" },
   { phrase: "ymmv", replacement: "" },
   { phrase: "idk", replacement: "I don't know" },
-  { phrase: "idc", replacement: "I don't care" },
+  { phrase: "idc", replacement: "I don't care", when: isLowercase },
   { phrase: "ngl", replacement: "" },
-  { phrase: "smh", replacement: "" },
+  { phrase: "smh", replacement: "", when: isAside },
   { phrase: "irl", replacement: "in person" },
   { phrase: "btw", replacement: "by the way" },
   { phrase: "fyi", replacement: "" },
   { phrase: "tho", replacement: "though" },
   { phrase: "thru", replacement: "through" },
-  { phrase: "u", replacement: "you" },
-  { phrase: "ur", replacement: "your" },
-  { phrase: "r", replacement: "are" },
+  { phrase: "u", replacement: "you", when: isLowercase },
+  { phrase: "ur", replacement: yourOrYouAre, when: isLowercase },
+  { phrase: "r", replacement: "are", when: isLowercase },
   { phrase: "pls", replacement: "please" },
   { phrase: "plz", replacement: "please" },
   { phrase: "ppl", replacement: "people" },
-  { phrase: "bc", replacement: "because" },
+  { phrase: "bc", replacement: "because", when: isLowercase },
   { phrase: "b/c", replacement: "because" },
   { phrase: "cuz", replacement: "because" },
   { phrase: "coz", replacement: "because" },
@@ -94,78 +231,180 @@ const SHORTHAND: readonly WordHabit[] = [
   { phrase: "kinda", replacement: "kind of" },
   { phrase: "sorta", replacement: "sort of" },
   { phrase: "dunno", replacement: "don't know" },
-  { phrase: "def", replacement: "definitely" },
-  { phrase: "prob", replacement: "probably" },
-  { phrase: "probs", replacement: "probably" },
-  { phrase: "rn", replacement: "right now" },
-  { phrase: "atm", replacement: "at the moment" },
+  { phrase: "def", replacement: "definitely", when: isLowercase },
+  {
+    phrase: "prob",
+    replacement: "probably",
+    when: (place) => isLowercase(place) && !/\b(?:no|a|the|big|my|your)\s+$/i.test(place.before),
+  },
+  {
+    phrase: "probs",
+    replacement: "probably",
+    when: (place) => isLowercase(place) && !/\b(?:no|the|big|my|your)\s+$/i.test(place.before),
+  },
+  { phrase: "rn", replacement: "right now", when: isLowercase },
+  {
+    phrase: "atm",
+    replacement: "at the moment",
+    when: (place) =>
+      isLowercase(place) && !/\b(?:an|the|this|that|my|cash|nearest)\s+$/i.test(place.before),
+  },
   { phrase: "obv", replacement: "obviously" },
   { phrase: "abt", replacement: "about" },
   { phrase: "thx", replacement: "thanks" },
-  { phrase: "ty", replacement: "thanks" },
-  { phrase: "np", replacement: "no problem" },
+  { phrase: "ty", replacement: "thanks", when: isLowercase },
+  { phrase: "np", replacement: "no problem", when: isLowercase },
   { phrase: "yall", replacement: "you all" },
   { phrase: "yeah", replacement: "yes" },
   { phrase: "yep", replacement: "yes" },
   { phrase: "yup", replacement: "yes" },
   { phrase: "nope", replacement: "no" },
   { phrase: "nah", replacement: "no" },
-];
+]);
 
 /** Words that place a writer in one region, and a word anyone would use. */
-const REGIONAL_WORDS: readonly WordHabit[] = [
+const REGIONAL_WORDS = withPatterns([
   { phrase: "y'all", replacement: "you all", region: "the US South" },
   { phrase: "all y'all", replacement: "all of you", region: "the US South" },
   { phrase: "fixing to", replacement: "about to", region: "the US South" },
   { phrase: "might could", replacement: "might", region: "the US South" },
   { phrase: "hella", replacement: "very", region: "Northern California" },
   { phrase: "bubbler", replacement: "water fountain", region: "Wisconsin or New England" },
-  { phrase: "ope", replacement: "", region: "the US Midwest" },
+  { phrase: "ope", replacement: "", region: "the US Midwest", when: (place) => place.opensClause },
   { phrase: "youse", replacement: "you", region: "the US Northeast, Ireland or Australia" },
   { phrase: "yinz", replacement: "you", region: "Pittsburgh" },
   { phrase: "you guys", replacement: undefined, region: "North America" },
-  { phrase: "eh", replacement: "", region: "Canada" },
+  { phrase: "eh", replacement: "", region: "Canada", when: (place) => place.closesClause },
   { phrase: "toque", replacement: "hat", region: "Canada" },
   { phrase: "washroom", replacement: "bathroom", region: "Canada" },
   { phrase: "loonie", replacement: "dollar", region: "Canada" },
-  { phrase: "double-double", replacement: "coffee", region: "Canada" },
+  {
+    phrase: "double-double",
+    replacement: "coffee",
+    region: "Canada",
+    when: (place) =>
+      /\b(?:drink|drank|get|got|grab|grabbed|my|coffee|order|ordered)\s+(?:(?:a|my|and a)\s+)?$/i.test(
+        place.before,
+      ),
+  },
   { phrase: "reckon", replacement: "think", region: "the UK, Australia or the US South" },
-  { phrase: "mate", replacement: undefined, region: "the UK or Australia" },
-  { phrase: "innit", replacement: "", region: "the UK" },
-  { phrase: "bloody", replacement: "", region: "the UK or Australia" },
+  {
+    phrase: "mate",
+    replacement: undefined,
+    region: "the UK or Australia",
+    when: (place) =>
+      (place.opensClause || place.closesClause || /\b(?:my|a)\s+$/i.test(place.before)) &&
+      !/\b(?:soul|running|room|team|class|check|and|to|will|they)\s+$/i.test(place.before),
+  },
+  { phrase: "innit", replacement: "", region: "the UK", when: (place) => place.closesClause },
+  {
+    phrase: "bloody",
+    replacement: "",
+    region: "the UK or Australia",
+    when: notBefore(
+      /^\s*(?:$|[.,;!?]|(?:nose|nosed|mary|hands?|knife|lip|knuckles|battle|war|sunday|stool|diarrh|shirt|scene|coup|civil|clothes|face|body|wound|gauze|bandage|discharge|mucus|and|from|murder|fight)\b)/i,
+    ),
+  },
   { phrase: "bloke", replacement: "man", region: "the UK or Australia" },
   { phrase: "blokes", replacement: "men", region: "the UK or Australia" },
-  { phrase: "quid", replacement: "pounds", region: "the UK" },
+  { phrase: "quid", replacement: "pounds", region: "the UK", when: notBefore(/^\s+pro\b/i) },
   { phrase: "a fortnight", replacement: "two weeks", region: "the UK, Ireland or Australia" },
   { phrase: "fortnight", replacement: "two weeks", region: "the UK, Ireland or Australia" },
   { phrase: "loo", replacement: "bathroom", region: "the UK" },
   { phrase: "knackered", replacement: "exhausted", region: "the UK" },
-  { phrase: "gutted", replacement: "very disappointed", region: "the UK" },
+  {
+    phrase: "gutted",
+    replacement: "very disappointed",
+    region: "the UK",
+    when: (place) =>
+      /\b(?:I|I['’]m|we['’]re|am|are|so|absolutely|feel|felt|feeling|totally|really|bit|me|was)\s+$/i.test(
+        place.before,
+      ) && !/^\s+(?:by|in|the|and (?:renovated|rebuilt))\b/i.test(place.after),
+  },
   { phrase: "chuffed", replacement: "pleased", region: "the UK" },
   { phrase: "cheeky", replacement: undefined, region: "the UK" },
-  { phrase: "brilliant", replacement: "great", region: "the UK or Ireland" },
+  { phrase: "brilliant", replacement: "great", region: "the UK or Ireland", when: isWholeClause },
   { phrase: "lorry", replacement: "truck", region: "the UK" },
-  { phrase: "queue", replacement: "line", region: "the UK" },
-  { phrase: "trainers", replacement: "sneakers", region: "the UK" },
-  { phrase: "jumper", replacement: "sweater", region: "the UK or Australia" },
+  {
+    phrase: "queue",
+    replacement: "line",
+    region: "the UK",
+    when: (place) =>
+      /\b(?:in|join|joined|jump|jumped|long|huge|skip)\s+(?:(?:a|the|that|this)\s+)?(?:long\s+)?$/i.test(
+        place.before,
+      ) || /^\s+(?:up|outside|at the)\b/i.test(place.after),
+  },
+  {
+    phrase: "trainers",
+    replacement: "sneakers",
+    region: "the UK",
+    when: (place) => /\b(?:pair of|new|white|black|old|wear|wearing|wore)\s+$/i.test(place.before),
+  },
+  {
+    phrase: "jumper",
+    replacement: "sweater",
+    region: "the UK or Australia",
+    when: (place) =>
+      !/^\s+(?:cables?|wires?|pins?|leads?|settings?)\b/i.test(place.after) &&
+      !/\b(?:ski|show|base|bungee|puddle|high|long|queue)\s+$/i.test(place.before),
+  },
   { phrase: "uni", replacement: "university", region: "the UK, Ireland or Australia" },
-  { phrase: "a level", replacement: undefined, region: "the UK" },
-  { phrase: "a levels", replacement: undefined, region: "the UK" },
+  {
+    phrase: "a level",
+    replacement: undefined,
+    region: "the UK",
+    when: (place) => /^A/.test(place.written) && !place.opensClause,
+  },
+  {
+    phrase: "a levels",
+    replacement: undefined,
+    region: "the UK",
+    when: (place) => /^A/.test(place.written),
+  },
   { phrase: "gcse", replacement: undefined, region: "the UK" },
   { phrase: "gcses", replacement: undefined, region: "the UK" },
   { phrase: "petrol", replacement: "fuel", region: "the UK, Ireland or Australia" },
-  { phrase: "aye", replacement: "yes", region: "Scotland or Northern England" },
-  { phrase: "wee", replacement: "small", region: "Scotland or Ireland" },
+  {
+    phrase: "aye",
+    replacement: "yes",
+    region: "Scotland or Northern England",
+    when: (place) => place.opensClause || place.closesClause,
+  },
+  {
+    phrase: "wee",
+    replacement: "small",
+    region: "Scotland or Ireland",
+    when: notBefore(/^\s+(?:hours|small hours)\b/i),
+  },
   { phrase: "lass", replacement: "girl", region: "Scotland or Northern England" },
   { phrase: "craic", replacement: "fun", region: "Ireland" },
   { phrase: "eejit", replacement: "idiot", region: "Ireland" },
   { phrase: "arvo", replacement: "afternoon", region: "Australia" },
   { phrase: "brekkie", replacement: "breakfast", region: "Australia" },
-  { phrase: "heaps", replacement: "a lot", region: "Australia or New Zealand" },
-  { phrase: "keen", replacement: "eager", region: "Australia, New Zealand or the UK" },
-  { phrase: "servo", replacement: "gas station", region: "Australia" },
+  {
+    phrase: "heaps",
+    replacement: "a lot",
+    region: "Australia or New Zealand",
+    when: (place) =>
+      (place.closesClause || /^\s+(?:of|more|better)\b/i.test(place.after)) &&
+      !/\b(?:compost|scrap|the|in)\s+$/i.test(place.before),
+  },
+  { phrase: "keen on", replacement: "interested in", region: "the UK, Australia or New Zealand" },
+  { phrase: "keen to", replacement: "eager to", region: "the UK, Australia or New Zealand" },
+  { phrase: "a-levels", replacement: undefined, region: "the UK" },
+  {
+    phrase: "servo",
+    replacement: "gas station",
+    region: "Australia",
+    when: (place) => /\b(?:at|to|from|near)\s+(?:the|a)\s+$/i.test(place.before),
+  },
   { phrase: "bottle-o", replacement: "liquor store", region: "Australia" },
-  { phrase: "sweet as", replacement: "great", region: "New Zealand" },
+  {
+    phrase: "sweet as",
+    replacement: "great",
+    region: "New Zealand",
+    when: (place) => place.closesClause,
+  },
   { phrase: "chur", replacement: "thanks", region: "New Zealand" },
   { phrase: "jandals", replacement: "sandals", region: "New Zealand" },
   { phrase: "lekker", replacement: "great", region: "South Africa" },
@@ -175,8 +414,13 @@ const REGIONAL_WORDS: readonly WordHabit[] = [
   { phrase: "kindly revert", replacement: "please reply", region: "India" },
   { phrase: "lakh", replacement: undefined, region: "South Asia" },
   { phrase: "crore", replacement: undefined, region: "South Asia" },
-  { phrase: "lah", replacement: "", region: "Singapore or Malaysia" },
-];
+  {
+    phrase: "lah",
+    replacement: "",
+    region: "Singapore or Malaysia",
+    when: (place) => place.closesClause,
+  },
+]);
 
 /** Laughter written out, and emoticons. */
 const LAUGHTER_PATTERN =
@@ -195,55 +439,94 @@ function phrasePattern(phrase: string): RegExp {
   return new RegExp(`(?<![\\p{L}\\p{N}'’/])${body}(?![\\p{L}\\p{N}'’])`, "giu");
 }
 
+/** A list of habits with each one's pattern, longer phrases first, so "all y'all" is not also "y'all". */
+function withPatterns(habits: readonly WordHabit[]) {
+  return [...habits]
+    .sort((first, second) => second.phrase.length - first.phrase.length)
+    .map((habit) => ({ habit, pattern: phrasePattern(habit.phrase) }));
+}
+
+/** Where a match stands in the text. */
+function placeOf(text: string, match: TextRange): Place {
+  const before = justBefore(text, match.start);
+  const after = text.slice(match.end, match.end + 40);
+  const opensSentence = startsSentence(text, match.start);
+  return {
+    written: text.slice(match.start, match.end),
+    before,
+    after,
+    opensClause:
+      opensSentence ||
+      /(?:[,;:(—–]|\s-|\.{3}|…)\s*$/.test(before) ||
+      /\b(?:but|and|so|because|though|although|well|yeah)\s+$/i.test(before),
+    closesClause: /^\s*(?:$|\n|[,.!?;:)…—–]|-\s|\p{Extended_Pictographic}|(?:lol|haha)\b)/iu.test(
+      after,
+    ),
+    afterComma: /,\s*$/.test(before),
+  };
+}
+
+/** The edit that makes a habit's fix at one place. */
+function fixAt(text: string, match: TextRange, place: Place, replacement: string): TextEdit {
+  if (replacement === "") {
+    return removalEdit(text, match);
+  }
+  // "Imo, it broke" becomes "I think it broke": the comma goes with the marker.
+  const comma = replacement === "I think" ? (/^,/.exec(place.after)?.[0].length ?? 0) : 0;
+  return {
+    start: match.start,
+    end: match.end + comma,
+    replacement: inCapitalsOf(place.written, replacement),
+  };
+}
+
 /** Match each habit of a list; one tell per habit found. */
 function checkHabits(
   text: string,
-  habits: readonly WordHabit[],
+  habits: ReturnType<typeof withPatterns>,
   describe: (
     habit: WordHabit,
     written: string,
-  ) => Pick<FoundTell, "key" | "label" | "why" | "fixLabel" | "weight"> & {
-    group: TellGroup;
-  },
+  ) => Pick<FoundTell, "key" | "label" | "why" | "weight"> & { group: TellGroup },
 ): FoundTell[] {
   const tells: FoundTell[] = [];
-  const taken: Array<{ start: number; end: number }> = [];
-  // Longer phrases first, so "all y'all" is not also "y'all".
-  const ordered = [...habits].sort((first, second) => second.phrase.length - first.phrase.length);
-  for (const habit of ordered) {
-    const matches = findAll(text, phrasePattern(habit.phrase)).filter(
-      (match) => !taken.some((range) => match.start < range.end && range.start < match.end),
-    );
-    // A lone "r" or "u" is often a list letter or a variable; only count them in a sentence.
-    const kept = matches.filter((match) => {
-      if (habit.phrase.length > 1 || habit.phrase === "w/") {
-        return true;
+  const taken: TextRange[] = [];
+  for (const { habit, pattern } of habits) {
+    const kept = findAll(text, pattern).flatMap((match) => {
+      if (taken.some((range) => match.start < range.end && range.start < match.end)) {
+        return [];
       }
-      return (
-        /\p{L}\s+$/u.test(text.slice(Math.max(0, match.start - 20), match.start)) &&
-        /^\s+\p{L}/u.test(text.slice(match.end, match.end + 20))
-      );
+      const place = placeOf(text, match);
+      // A lone "r" or "u" is often a list letter or a variable; only count it between words.
+      if (
+        habit.phrase.length === 1 &&
+        !(/\p{L}\s+$/u.test(place.before) && /^\s+\p{L}/u.test(place.after))
+      ) {
+        return [];
+      }
+      return (habit.when?.(place) ?? true) ? [{ match, place }] : [];
     });
-    if (kept.length === 0) {
+    const first = kept[0];
+    if (!first) {
       continue;
     }
-    taken.push(...kept);
-    const edits: TextEdit[] =
-      habit.replacement === undefined
+    taken.push(...kept.map(({ match }) => match));
+    const { replacement } = habit;
+    const replacements =
+      replacement === undefined
         ? []
-        : kept.map((match) =>
-            habit.replacement === ""
-              ? removalEdit(text, match)
-              : {
-                  start: match.start,
-                  end: match.end,
-                  replacement: inCapitalsOf(match.text, habit.replacement as string),
-                },
+        : kept.map(({ place }) =>
+            typeof replacement === "string" ? replacement : replacement(place),
           );
+    const written = replacements.find((each) => each !== "");
     tells.push({
-      ...describe(habit, kept[0]?.text ?? habit.phrase),
-      ranges: kept.map(({ start, end }) => ({ start, end })),
-      edits,
+      ...describe(habit, first.match.text),
+      ranges: kept.map(({ match }) => ({ start: match.start, end: match.end })),
+      edits: replacements.map((each, index) => {
+        const { match, place } = kept[index] ?? first;
+        return fixAt(text, match, place, each);
+      }),
+      fixLabel: written ? `Write “${written}”` : "Take it out",
     });
   }
   return tells;
@@ -256,7 +539,6 @@ export function checkPetPhrases(text: string): FoundTell[] {
     group: "phrases",
     label: `“${written}”`,
     why: "Filler you lean on is one of the strongest style tells.",
-    fixLabel: habit.replacement ? `Write “${habit.replacement}”` : "Take it out",
     weight: 1,
   }));
 }
@@ -268,7 +550,6 @@ export function checkShorthand(text: string): FoundTell[] {
     group: "shorthand",
     label: `“${written}”`,
     why: "Which shorthand you use, and how, is a personal habit.",
-    fixLabel: habit.replacement ? `Write “${habit.replacement}”` : "Take it out",
     weight: 1,
   }));
 }
@@ -280,7 +561,6 @@ export function checkRegionalWords(text: string): FoundTell[] {
     group: "regional",
     label: `“${written}”, heard mostly in ${habit.region ?? "one region"}`,
     why: "Regional words narrow down where you live.",
-    fixLabel: habit.replacement ? `Write “${habit.replacement}”` : "Take it out",
     weight: 2,
   }));
 }

@@ -52,11 +52,38 @@ export function inCapitalsOf(original: string, replacement: string): string {
   return replacement;
 }
 
+/** How far back a check looks for what comes before a word: enough for any abbreviation or gap. */
+const LOOK_BACK_CHARACTERS = 60;
+
+/** Abbreviations that never end a sentence. */
+const MID_SENTENCE_ABBREVIATION =
+  /(?:^|[^\p{L}])(?:e\.?g|i\.?e|vs|cf|approx|incl|esp|no|fig|mr|mrs|ms|dr|prof|st)\.$/iu;
+
+/** Abbreviations that may end one: the next word's own capital says so. */
+const MAYBE_LAST_ABBREVIATION = /(?:^|[^\p{L}])(?:etc|[ap]\.m|inc|ltd|u\.s|u\.k|misc|ext)\.$/iu;
+
+/** The text just before an index, no further back than a check needs. */
+export function justBefore(text: string, index: number): string {
+  return text.slice(Math.max(0, index - LOOK_BACK_CHARACTERS), index);
+}
+
 /** Whether an index starts a sentence: the text's start, or after ". ", "! ", "? " or a line break. */
 export function startsSentence(text: string, index: number): boolean {
-  const before = text.slice(0, index);
+  const before = justBefore(text, index);
+  const written = before.trimEnd();
+  const gap = before.slice(written.length);
+  if (written === "" || gap.includes("\n")) {
+    return true;
+  }
+  if (gap === "" || !/[.!?]["”’)]?$/.test(written)) {
+    return false;
+  }
   // An ellipsis ("..." or "…") trails off; it does not end the sentence.
-  return /(?:^|(?:(?<!\.)\.|[!?])["”’)]?\s+|\n\s*)$/.test(before);
+  if (/\.\.["”’)]?$/.test(written) || MID_SENTENCE_ABBREVIATION.test(written)) {
+    return false;
+  }
+  const next = text.charAt(index);
+  return !MAYBE_LAST_ABBREVIATION.test(written) || next !== next.toLowerCase();
 }
 
 /**
@@ -67,18 +94,12 @@ export function startsSentence(text: string, index: number): boolean {
 export function removalEdit(text: string, range: TextRange): TextEdit {
   let start = range.start;
   let end = range.end;
-  const after = text.slice(end);
-  const atSentenceStart = startsSentence(text, start);
-  const trailing = /^[,;:]?[ \t]*/.exec(after)?.[0] ?? "";
-  if (atSentenceStart) {
-    end += trailing.length;
-    const next = text.charAt(end);
-    if (next && next !== next.toUpperCase()) {
-      return { start, end: end + 1, replacement: next.toUpperCase() };
-    }
-    return { start, end, replacement: "" };
+  const after = text.slice(end, end + LOOK_BACK_CHARACTERS);
+  if (startsSentence(text, start)) {
+    end += /^[,;:]?[ \t]*/.exec(after)?.[0].length ?? 0;
+    return { start, end, replacement: "", capitaliseNext: true };
   }
-  const leading = /[ \t]*,?[ \t]*$/.exec(text.slice(0, start))?.[0] ?? "";
+  const leading = /[ \t]*,?[ \t]*$/.exec(justBefore(text, start))?.[0] ?? "";
   if (/^,/.test(after) || /^(?:[.!?;:](?:\s|$)|\)|\n|$)/.test(after.replace(/^[ \t]+/, ""))) {
     // A phrase at a clause's end takes the comma or space before it.
     start -= leading.length;
@@ -88,17 +109,49 @@ export function removalEdit(text: string, range: TextRange): TextEdit {
     }
     return { start, end, replacement: "" };
   }
-  // In the middle: drop it and one space beside it, and a comma pair around it.
-  if (/,[ \t]*$/.test(leading) && /^,/.test(after)) {
-    return { start: start - leading.length, end: end + 1, replacement: "," };
-  }
   end += /^[ \t]+/.exec(after)?.[0].length ?? 0;
   return { start, end, replacement: "" };
 }
 
 /**
- * Apply edits to a text. Edits that overlap one already taken are skipped, so the result is the
- * same whatever order they come in.
+ * Join what was written so far to what follows a fix, tidying only that seam: no doubled space or
+ * comma, no space before a mark, no comma left hanging at a line's end. The rest of the draft stays
+ * as its writer has it.
+ */
+function joinAtSeam(left: string, right: string, isEnd: boolean): string {
+  const written = left.trimEnd();
+  if (written === "" || /\n[ \t]*$/.test(left)) {
+    // The fix began a line: nothing of it may be left there, nor a third line break.
+    const rest = right.replace(/^[ \t]*(?:[,.!?;:]+(?=\s|$))?[ \t]*/, "");
+    if (written === "") {
+      return rest.trimStart();
+    }
+    const breaks = /\n*$/.exec(left)?.[0].length ?? 0;
+    const more = /^\n*/.exec(rest)?.[0].length ?? 0;
+    return left + rest.slice(Math.max(0, Math.min(more, breaks + more - 2)));
+  }
+  const inLine = left.replace(/[ \t]+$/, "");
+  const next = right.replace(/^[ \t]+/, "");
+  if (next === "" ? isEnd : next.startsWith("\n")) {
+    return inLine.replace(/,$/, ".") + next;
+  }
+  if (/^[,.!?](?!\w)/.test(next)) {
+    if (/[.!?]$/.test(inLine)) {
+      return inLine + next.replace(/^[,.!?]+/, "");
+    }
+    return inLine.replace(/,$/, "") + next;
+  }
+  return /[ \t]$/.test(left) ? left + next : left + right;
+}
+
+/** Text with its first letter in capitals. */
+function capitalised(text: string): string {
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
+/**
+ * Apply edits to a text and tidy each seam. Edits that overlap one already taken are skipped, so
+ * the result is the same whatever order they come in.
  */
 export function applyEdits(text: string, edits: readonly TextEdit[]): string {
   const ordered = [...edits].sort(
@@ -106,6 +159,18 @@ export function applyEdits(text: string, edits: readonly TextEdit[]): string {
   );
   let result = "";
   let copiedUpTo = 0;
+  let isSeam = false;
+  let capitaliseNext = false;
+  /** Add a stretch, joined at the seam the last fix left, if it left one. */
+  const add = (stretch: string, isEnd: boolean): void => {
+    if (stretch === "" && !isEnd) {
+      return;
+    }
+    const next = capitaliseNext ? capitalised(stretch) : stretch;
+    result = isSeam ? joinAtSeam(result, next, isEnd) : result + next;
+    isSeam = false;
+    capitaliseNext = false;
+  };
   for (const edit of ordered) {
     if (edit.start < copiedUpTo) {
       // Two removals that touch (an emoji and the "lol" after it) remove both.
@@ -114,28 +179,16 @@ export function applyEdits(text: string, edits: readonly TextEdit[]): string {
       }
       continue;
     }
-    result += text.slice(copiedUpTo, edit.start) + edit.replacement;
+    add(text.slice(copiedUpTo, edit.start), false);
+    if (edit.replacement !== "") {
+      add(edit.replacement, false);
+    }
+    isSeam = true;
+    capitaliseNext ||= edit.capitaliseNext === true;
     copiedUpTo = edit.end;
   }
-  return result + text.slice(copiedUpTo);
-}
-
-/**
- * Tidy what a set of fixes leaves behind: a comma that now ends a line or the text becomes a full
- * stop, a space before a comma or full stop goes, and runs of spaces inside a line become one.
- */
-export function tidied(text: string): string {
-  return text
-    .replace(/[ \t]+([,.!?])/g, "$1")
-    .replace(/,+(\s*)$/g, ".$1")
-    .replace(/,+([ \t]*\n)/g, ".$1")
-    .replace(/([.!?]),/g, "$1")
-    .replace(/(\S)[ \t]{2,}(?=\S)/g, "$1 ")
-    .replace(/[ \t]+$/gm, "")
-    .replace(/\n{3,}/g, "\n\n")
-    .replace(/^\s+|\s+$/g, (space, offset: number) =>
-      offset === 0 ? "" : space.includes("\n") ? "\n" : "",
-    );
+  add(text.slice(copiedUpTo), true);
+  return result;
 }
 
 /** The words of a text, lowercased, with where each is. */

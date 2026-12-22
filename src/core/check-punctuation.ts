@@ -3,7 +3,7 @@
  * stop, ellipses, dashes, "!!", a lowercase "i", smart quotes from a phone), each one a tell, each
  * with a mechanical fix to the plainest form.
  */
-import { findAll, startsSentence } from "./text-edits.ts";
+import { findAll, inCapitalsOf, justBefore, startsSentence } from "./text-edits.ts";
 import type { FoundTell, TextEdit } from "./types.ts";
 
 /** A punctuation habit: its pattern, its words and how it is fixed. */
@@ -24,8 +24,8 @@ interface PunctuationHabit {
 
 /** What an ellipsis becomes: a full stop before a new sentence, a comma otherwise. */
 function ellipsisReplacement(text: string, end: number): string {
-  const after = text.slice(end);
-  if (/^\s*$/.test(after) || /^\s+[\p{Lu}]/u.test(after)) {
+  const after = text.slice(end, end + 40);
+  if (/^\s*$/.test(after) || /^[ \t]*\n/.test(after) || /^\s+[\p{Lu}]/u.test(after)) {
     return ".";
   }
   if (/^\s*[,.;:!?]/.test(after)) {
@@ -36,7 +36,7 @@ function ellipsisReplacement(text: string, end: number): string {
 
 /** What a dash between words becomes: a comma and a space. */
 function dashReplacement(text: string, start: number): string {
-  return /[,;:]\s*$/.test(text.slice(0, start)) ? " " : ", ";
+  return /[,;:]/.test(text.charAt(start - 1)) ? " " : ", ";
 }
 
 /** The habits, in the order the panel lists them. */
@@ -46,7 +46,7 @@ const PUNCTUATION_HABITS: readonly PunctuationHabit[] = [
     label: "Two spaces after a full stop",
     why: "A typing habit few people share.",
     fixLabel: "Use one space",
-    pattern: /(?<=[.!?]["”’)]?) {2,}(?=\S)/g,
+    pattern: /(?<=[.!?]["”’)]?)[ \u00a0]{2,}(?=\S)/g,
     fix: () => " ",
   },
   {
@@ -54,7 +54,8 @@ const PUNCTUATION_HABITS: readonly PunctuationHabit[] = [
     label: "Ellipses (...)",
     why: "How often you trail off is part of your voice.",
     fixLabel: "Use full stops and commas",
-    pattern: /[ \t]*(?:\.{2,}|…)/g,
+    // Not the dots of a path ("../notes").
+    pattern: /(?<![ \t])[ \t]*(?:(?<!\.)\.{2,}(?![./\\])|…)/g,
     fix: (text, match) => ellipsisReplacement(text, match.end),
   },
   {
@@ -62,10 +63,19 @@ const PUNCTUATION_HABITS: readonly PunctuationHabit[] = [
     label: "Dashes between words (—, --)",
     why: "Dash style differs from writer to writer.",
     fixLabel: "Use commas",
-    pattern: /[ \t]*(?:—|–|--+)[ \t]*|(?<=\p{L}) - (?=\p{L})/gu,
+    pattern: /(?<![ \t-])[ \t]*(?:—|–|--+)[ \t]*|(?<=\p{L}) - (?=\p{L})/gu,
     fix: (text, match) => {
-      // A range like 1990–2000 or 3–4 is not a dash habit.
-      if (/\d$/.test(text.slice(0, match.start)) && /^\d/.test(text.slice(match.end))) {
+      const before = text.charAt(match.start - 1);
+      const after = text.charAt(match.end);
+      // A rule across the page, a list's dash or a signature's is not a dash between words.
+      if (!/\S/.test(before) || !/\S/.test(after)) {
+        return undefined;
+      }
+      // Nor is a range ("3–4", "Monday–Friday") or a command's option ("--force").
+      if (/\d/.test(before) && /\d/.test(after)) {
+        return undefined;
+      }
+      if (match.text === "–" || /^[ \t]+--$/.test(match.text)) {
         return undefined;
       }
       return dashReplacement(text, match.start);
@@ -100,7 +110,8 @@ const PUNCTUATION_HABITS: readonly PunctuationHabit[] = [
     label: "A lowercase “i” for “I”",
     why: "A casual habit that carries from post to post.",
     fixLabel: "Capitalise “I”",
-    pattern: /(?<![\p{L}\p{N}'’.-])i(?=(?:'|’)(?:m|ve|ll|d)\b|\s|[,.!?;:]|$)/gu,
+    pattern:
+      /(?<![\p{L}\p{N}'’.(-])(?!i\.(?:e\b|\s*\p{Ll}))i(?=(?:'|’)(?:m|ve|ll|d)\b|\s|[,.!?;:]|$)/gu,
     fix: () => "I",
   },
   {
@@ -108,9 +119,13 @@ const PUNCTUATION_HABITS: readonly PunctuationHabit[] = [
     label: "Sentences that start in lowercase",
     why: "An all-lowercase style is easy to spot across posts.",
     fixLabel: "Capitalise sentence starts",
-    pattern: /(?:^|(?<=[.!?]\s+)|(?<=\n\s*))[a-z](?=[a-z']*\b)/g,
+    pattern: /(?<![^\s"“(])[a-z](?=[a-z']*\b)/g,
     fix: (text, match) => {
       if (!startsSentence(text, match.start)) {
+        return undefined;
+      }
+      // A line broken after a comma or in mid-sentence goes on; it doesn't start.
+      if (/[^.!?\s][ \t]*\n[ \t]*$/.test(justBefore(text, match.start))) {
         return undefined;
       }
       // A link or code at the start of a line is left alone.
@@ -128,15 +143,17 @@ const PUNCTUATION_HABITS: readonly PunctuationHabit[] = [
     label: "Words in capitals for emphasis",
     why: "How you stress words is part of your voice.",
     fixLabel: "Lowercase them",
-    pattern: /\b(?=[A-Z]*[AEIOUY])[A-Z]{4,}\b/g,
+    pattern: /(?<![\p{L}\p{N}_'’-])[A-Z]{3,}(?:['’][A-Z]{1,2})?(?![\p{L}\p{N}_-])/gu,
     fix: (text, match) => {
-      if (KNOWN_CAPITALISED_WORDS.has(match.text)) {
+      // Only words people shout: any other word in capitals may be an acronym (OSHA, HIPAA).
+      if (!STRESSED_WORDS.has(match.text.toLowerCase().replace(/’/g, "'"))) {
         return undefined;
       }
       // A whole line in capitals is a heading, not stress.
+      const lineEnd = text.indexOf("\n", match.end);
       const line = text.slice(
         text.lastIndexOf("\n", match.start) + 1,
-        text.indexOf("\n", match.end) >>> 0,
+        lineEnd === -1 ? text.length : lineEnd,
       );
       if (
         line === line.toUpperCase() &&
@@ -144,7 +161,8 @@ const PUNCTUATION_HABITS: readonly PunctuationHabit[] = [
       ) {
         return undefined;
       }
-      return match.text.toLowerCase();
+      const lower = match.text.toLowerCase();
+      return startsSentence(text, match.start) ? inCapitalsOf("Aa", lower) : lower;
     },
   },
   {
@@ -152,7 +170,7 @@ const PUNCTUATION_HABITS: readonly PunctuationHabit[] = [
     label: "Stress with *asterisks*",
     why: "A marking habit that carries from post to post.",
     fixLabel: "Remove the asterisks",
-    pattern: /(?<![\w*])\*(?!\s)([^*\n]{1,40}?)(?<!\s)\*(?![\w*])/g,
+    pattern: /(?<![\w*])\*(?!\s)([^*\n\uE000]{1,40}?)(?<!\s)\*(?![\w*])/g,
     fix: (text, match) => text.slice(match.start + 1, match.end - 1),
   },
   {
@@ -160,7 +178,7 @@ const PUNCTUATION_HABITS: readonly PunctuationHabit[] = [
     label: "Tildes (~)",
     why: "A rare habit that stands out.",
     fixLabel: "Remove the tildes",
-    pattern: /(?<=\S)~+(?=\s|$)|(?<=\s|^)~(?=\d)/g,
+    pattern: /(?<=[^\s~])~(?=\s|$)|(?<=\s|^)~(?=\d)/g,
     fix: (text, match) => (/\d/.test(text.charAt(match.end)) ? "about " : ""),
   },
   {
@@ -169,43 +187,34 @@ const PUNCTUATION_HABITS: readonly PunctuationHabit[] = [
     why: "A small habit that carries from post to post.",
     fixLabel: "Write “and”",
     pattern: /(?<=\p{L}) & (?=\p{L})/gu,
-    fix: () => " and ",
+    fix: (text, match) =>
+      // Two names joined by "&" are a name ("Johnson & Johnson").
+      /\p{Lu}/u.test(text.charAt(match.end)) ? undefined : " and ",
   },
 ];
 
-/** Capitalised words that are names or acronyms, not stress. */
-const KNOWN_CAPITALISED_WORDS: ReadonlySet<string> = new Set([
-  "NASA",
-  "NATO",
-  "UNESCO",
-  "UNICEF",
-  "OPEC",
-  "ASAP",
-  "FAQ",
-  "IKEA",
-  "LEGO",
-  "COVID",
-  "AIDS",
-  "SCOTUS",
-  "POTUS",
-  "TLDR",
-  "EDIT",
-  "UPDATE",
-  "HTML",
-  "JSON",
-  "YAML",
-  "IIRC",
-  "AFAIK",
-  "IMHO",
-  "FWIW",
-  "OPEN",
-  "README",
-  "GIMP",
-  "CAPTCHA",
-  "SCUBA",
-  "LASER",
-  "RADAR",
-]);
+/** The words people write in capitals to stress them, spaces between. */
+const STRESSED_WORDS: ReadonlySet<string> = new Set(
+  (
+    "absolutely actually after again all already always and any anyone anything anywhere " +
+    "are awful awesome bad because been before best better big both but can can't cannot " +
+    "completely constantly could could've couldn't crazy definitely did didn't disgusting " +
+    "does doesn't don't done during each either else enough entire entirely even ever " +
+    "every everyone everybody everything everywhere exactly extremely fake false far " +
+    "finally first five for forever forty four free from full garbage get give going gone " +
+    "good got great had hate hated have haven't help her here his hours how huge hundred " +
+    "insane isn't it's just know last least less let literally long look love loved many " +
+    "matter maybe mean months more most much must myself need needs never new nobody none " +
+    "not nothing now off once one only other our out over own people perfect period please " +
+    "really refuse ridiculous right same seriously should shouldn't since single some " +
+    "someone something soon still stop stupid such sure terrible than that that's the " +
+    "their them then there these they thing think this those thousand three time times " +
+    "today told tomorrow too total totally trash true two ugh under unless until use very " +
+    "wait want was wasn't way weeks were weren't what when where which while whole why " +
+    "will with without won't work worse worst would wouldn't wow wrong years yes yesterday " +
+    "you you're your yourself zero"
+  ).split(" "),
+);
 
 /** Every punctuation tell in a draft. */
 export function checkPunctuation(text: string): FoundTell[] {

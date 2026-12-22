@@ -3,8 +3,8 @@
  * a draft in the other one from the spelling the person chose is a tell, fixed by swapping each
  * word for its counterpart in the same capitals.
  */
-import { inCapitalsOf, wordsOf } from "./text-edits.ts";
-import type { FoundTell, SpellingChoice, TextEdit } from "./types.ts";
+import { inCapitalsOf, justBefore, startsSentence, wordsOf } from "./text-edits.ts";
+import type { FoundTell, SpellingChoice, TextEdit, TextRange } from "./types.ts";
 
 /** One spelling pair. */
 interface SpellingPair {
@@ -110,7 +110,6 @@ const IZE_ISE_STEMS = [
   "monet",
   "capital",
   "character",
-  "maxim",
   "patron",
   "termin",
   "jeopard",
@@ -121,7 +120,6 @@ const IZE_ISE_STEMS = [
   "digit",
   "energ",
   "equal",
-  "familiar",
   "initial",
   "internal",
   "material",
@@ -166,7 +164,6 @@ const OTHER_PAIRS: ReadonlyArray<readonly [string, string, boolean?]> = [
   ["analyzing", "analysing"],
   ["paralyze", "paralyse"],
   ["paralyzed", "paralysed"],
-  ["catalog", "catalogue"],
   ["defense", "defence"],
   ["offense", "offence"],
   ["traveled", "travelled"],
@@ -201,7 +198,6 @@ const OTHER_PAIRS: ReadonlyArray<readonly [string, string, boolean?]> = [
   ["judgment", "judgement"],
   ["fulfill", "fulfil"],
   ["enrollment", "enrolment"],
-  ["donut", "doughnut"],
   ["airplane", "aeroplane"],
   ["mustache", "moustache"],
   ["maneuver", "manoeuvre"],
@@ -215,7 +211,6 @@ const OTHER_PAIRS: ReadonlyArray<readonly [string, string, boolean?]> = [
   ["program", "programme", false],
   ["artifact", "artefact"],
   ["pretense", "pretence"],
-  ["omelet", "omelette"],
   ["sulfur", "sulphur"],
   ["yogurt", "yoghurt"],
   ["while", "whilst", false],
@@ -226,6 +221,31 @@ const OTHER_PAIRS: ReadonlyArray<readonly [string, string, boolean?]> = [
   ["spilled", "spilt", false],
   ["leaped", "leapt", false],
   ["curb", "kerb", false],
+  ["neighborhood", "neighbourhood"],
+  ["neighborhoods", "neighbourhoods"],
+  ["neighborly", "neighbourly"],
+  ["favoritism", "favouritism"],
+  ["organizational", "organisational"],
+  ["marvelous", "marvellous"],
+  ["skillful", "skilful"],
+  ["installment", "instalment"],
+  ["installments", "instalments"],
+  ["kilometer", "kilometre"],
+  ["kilometers", "kilometres"],
+  ["centimeter", "centimetre"],
+  ["centimeters", "centimetres"],
+  ["meter", "metre", false],
+  ["meters", "metres", false],
+  ["tire", "tyre", false],
+  ["tires", "tyres", false],
+  ["check", "cheque", false],
+  ["checks", "cheques", false],
+  ["license", "licence", false],
+  ["licenses", "licences", false],
+  ["practice", "practise", false],
+  ["practiced", "practised", false],
+  ["practicing", "practising", false],
+  ["programs", "programmes", false],
 ];
 
 /** Every pair, built once. */
@@ -275,6 +295,23 @@ function otherSide(choice: SpellingChoice): SpellingChoice {
   return choice === "american" ? "british" : "american";
 }
 
+/** Words that names are often made with, so a capital inside a sentence means the name. */
+const WORDS_IN_NAMES: ReadonlySet<string> = new Set(
+  "labour labor centre center theatre theater defence defense harbour harbor grey gray".split(" "),
+);
+
+/** Whether a word is part of a name ("the Labour Party", "Trade Center"), whose spelling is fixed. */
+function isPartOfAName(text: string, word: { readonly text: string } & TextRange): boolean {
+  if (!/^\p{Lu}\p{Ll}/u.test(word.text) || startsSentence(text, word.start)) {
+    return false;
+  }
+  return (
+    WORDS_IN_NAMES.has(word.text.toLowerCase()) ||
+    /\p{Lu}\p{Ll}[\p{L}'’]* $/u.test(justBefore(text, word.start)) ||
+    /^ \p{Lu}\p{Ll}/u.test(text.slice(word.end, word.end + 3))
+  );
+}
+
 /** The tell for spelling in the side the person did not choose, if the draft has any. */
 export function checkSpelling(text: string, choice: SpellingChoice): FoundTell[] {
   const wrongSide = otherSide(choice);
@@ -282,7 +319,7 @@ export function checkSpelling(text: string, choice: SpellingChoice): FoundTell[]
   const examples: string[] = [];
   for (const word of wordsOf(text)) {
     const spelling = SPELLING_OF_WORD.get(word.lower);
-    if (!spelling || spelling.side !== wrongSide) {
+    if (!spelling || spelling.side !== wrongSide || isPartOfAName(text, word)) {
       continue;
     }
     edits.push({
