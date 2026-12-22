@@ -13,14 +13,14 @@ import {
   checkRegionalWords,
   checkShorthand,
 } from "./check-words.ts";
-import { applyEdits, tidied, wordsOf } from "./text-edits.ts";
+import { withoutOthersWords } from "./others-words.ts";
+import { applyEdits, wordsOf } from "./text-edits.ts";
 import {
   type CheckOptions,
   type FoundTell,
   TELL_GROUPS,
   type Tell,
   type TellGroup,
-  type TextEdit,
 } from "./types.ts";
 
 /** How much a draft gives away, from the weights of its tells. */
@@ -70,10 +70,14 @@ const COMMON_WORDS: ReadonlySet<string> = new Set(
   ).split(" "),
 );
 
-/** The group-by-group checks, each returning its tells. */
-function groupChecks(text: string, options: CheckOptions): Record<TellGroup, () => FoundTell[]> {
+/**
+ * The group-by-group checks, each returning its tells. Details are looked for everywhere, links
+ * included; habits only in the writer's own words, not in links, code or what they quote.
+ */
+function groupChecks(draft: string, options: CheckOptions): Record<TellGroup, () => FoundTell[]> {
+  const text = withoutOthersWords(draft);
   return {
-    details: () => checkDetails(text),
+    details: () => checkDetails(draft),
     usual: () => [],
     phrases: () => checkPetPhrases(text),
     spelling: () => checkSpelling(text, options.spelling ?? "american"),
@@ -101,14 +105,37 @@ export function habitKeysOf(text: string, options: CheckOptions = {}): Set<strin
   return keys;
 }
 
+/** A one-entry memory for work on the usual writing, which stays the same while a draft changes. */
+function rememberLast<Result>(work: (text: string) => Result): (text: string) => Result {
+  let last: { readonly text: string; readonly result: Result } | null = null;
+  return (text) => {
+    if (last?.text !== text) {
+      last = { text, result: work(text) };
+    }
+    return last.result;
+  };
+}
+
+/** The usual writing's words in a row, a space around each, to look phrases up in. */
+const joinedWordsOf = rememberLast(
+  (usualWriting) =>
+    ` ${wordsOf(withoutOthersWords(usualWriting))
+      .map((word) => word.lower)
+      .join(" ")} `,
+);
+
+/** The usual writing's habits, for each spelling the person may fix toward. */
+const usualHabitKeys = {
+  american: rememberLast((text) => habitKeysOf(text, { spelling: "american" })),
+  british: rememberLast((text) => habitKeysOf(text, { spelling: "british" })),
+};
+
 /**
  * The longest runs of three words or more that the draft and the usual writing share, left to
  * right, none inside another, none across a sentence break and none made only of common words.
  */
 export function sharedPhrases(draft: string, usualWriting: string): FoundTell[] {
-  const usualJoined = ` ${wordsOf(usualWriting)
-    .map((word) => word.lower)
-    .join(" ")} `;
+  const usualJoined = joinedWordsOf(usualWriting);
   const draftWords = wordsOf(draft);
   const isShared = (from: number, length: number): boolean =>
     usualJoined.includes(
@@ -185,7 +212,9 @@ function levelOf(score: number): GiveawayLevel {
 export function checkWriting(text: string, options: CheckOptions = {}): WritingCheck {
   const groupsTurnedOff = options.groupsTurnedOff ?? new Set<TellGroup>();
   const usualWriting = options.usualWriting?.trim() ?? "";
-  const usualKeys = usualWriting ? habitKeysOf(usualWriting, options) : new Set<string>();
+  const usualKeys = usualWriting
+    ? usualHabitKeys[options.spelling ?? "american"](usualWriting)
+    : new Set<string>();
   const checks = groupChecks(text, options);
   const tells: Tell[] = [];
   for (const group of TELL_GROUPS) {
@@ -193,7 +222,11 @@ export function checkWriting(text: string, options: CheckOptions = {}): WritingC
       continue;
     }
     const found =
-      group === "usual" ? (usualWriting ? sharedPhrases(text, usualWriting) : []) : checks[group]();
+      group === "usual"
+        ? usualWriting
+          ? sharedPhrases(withoutOthersWords(text), usualWriting)
+          : []
+        : checks[group]();
     for (const tell of found) {
       tells.push({ ...tell, alsoInUsualWriting: group === "usual" || usualKeys.has(tell.key) });
     }
@@ -205,19 +238,15 @@ export function checkWriting(text: string, options: CheckOptions = {}): WritingC
   return { text, tells, score, level: levelOf(score), wordCount: wordsOf(text).length };
 }
 
-/** The edits of every tell that has them, for "Fix all". Details are left out unless asked for. */
-export function allEdits(check: WritingCheck, includeDetails: boolean): TextEdit[] {
-  return check.tells
-    .filter((tell) => includeDetails || tell.group !== "details")
-    .flatMap((tell) => tell.edits);
-}
-
 /** The draft with one tell's edits made. */
 export function fixTell(text: string, tell: Tell): string {
-  return tidied(applyEdits(text, tell.edits));
+  return applyEdits(text, tell.edits);
 }
 
 /** The draft with every fixable tell's edits made, details included. */
 export function fixAll(check: WritingCheck): string {
-  return tidied(applyEdits(check.text, allEdits(check, true)));
+  return applyEdits(
+    check.text,
+    check.tells.flatMap((tell) => tell.edits),
+  );
 }
