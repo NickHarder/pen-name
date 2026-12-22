@@ -182,7 +182,9 @@ const NOT_A_NAME = new RegExp(
     "The This That These Those My Our His Her Their It We They You He She And But So Or If When Then Also Now Today Yesterday Tomorrow " +
     "Earth Internet Zoom Covid COVID AM PM OK ADHD PTSD Grade Year Level Season Episode Chapter Part Phase Step Gate Room Q1 Q2 Q3 Q4 " +
     "Life Government Congress Parliament Therapy Medicine Engineering Rehab Fantasy Football Soccer Basketball Baseball Hockey " +
-    "Islam Christianity Catholicism Judaism Hinduism Buddhism Mormonism Scientology Trump Biden Labour Democrats Republicans"
+    "Islam Christianity Catholicism Judaism Hinduism Buddhism Mormonism Scientology Trump Biden Labour Democrats Republicans " +
+    "US USA UK EU UAE NYC LA DC ER ICU TV PC Mediterranean Peruvian Turkish Austrian Antichrist School College University Meeting Navy Army Marines " +
+    "CSV JSON XML PHP CSS HTML SQL API LSTM ChatGPT A.I Flutter Arduino Docker Kubernetes Linux Windows Android"
   )
     .split(" ")
     .map(escapeForPattern)
@@ -296,10 +298,12 @@ function schoolReplacement(name: string): string {
 function canBeAName(name: string, after: string, isSure: boolean, isAt: boolean): boolean {
   const [first = "", ...rest] = name.split(" ");
   if (NOT_A_NAME.test(name) || first.length < 2) return false;
+  // "a job in the Netherlands": no country employs one.
+  if (regionAndCountryNames().has(name.toLowerCase())) return false;
   // "work with Sarah", "I work for Tom Baker".
   if (!isSure && isPlainFirstName(first) && rest.length <= 1 && !/['’]s$/.test(name)) return false;
   // "I left Texas for a job", "interviewing with London": a place, unless one works "at" it.
-  if (!isAt && (isNotedCity(name) || regionAndCountryNames().has(name.toLowerCase()))) return false;
+  if (!isAt && isNotedCity(name)) return false;
   // "NASA-level precision", "the English department".
   return !/-(?:level|style|like|grade)$/.test(name) && !/^(?:-\p{L}| department\b)/u.test(after);
 }
@@ -370,6 +374,9 @@ export interface TakenDetail extends TextRange {
 /** Last words only a business or a public body has. */
 const BUSINESS_NAME =
   / (?:Council|Service|Services|Plumbing|Electric|Electrical|Roofing|Construction|Landscaping|Logistics|Motors|Foods|Farms|Bakery|Brewing|Brewery|Cafe|Café|Coffee|Restaurant|Grill|Diner|Pharmacy|Salon|Realty|Insurance|Consulting|Solutions|Systems|Technologies|Industries|Partners|Associates|Holdings|Group|Inc|LLC|LLP|Ltd|Co|GmbH|Hospital|Clinic|Hotel|Inn|Department)$/;
+
+/** "Work with", which leads to tools, people and materials. */
+const WORKS_WITH = /\bwork(?:s|ed|ing)?\b.* with(?: the)? $/i;
 
 /** What a phrase ends with when a company or a school follows, and never a person or a town. */
 const SURE_CUE = /(?:\b(?:at|from|called|named|is|attend\w*)(?: the)?|[,(]) ?$/i;
@@ -466,6 +473,14 @@ export function findWorkplaces(
       )
         continue;
       const isSchool = SCHOOL_NAME.test(name);
+      // "works with Stable Diffusion": tools, far more often than an employer.
+      if (
+        WORKS_WITH.test(match[0].slice(0, match[0].length - name.length)) &&
+        !BUSINESS_NAME.test(name) &&
+        !LOWERCASE_KINDS.has(name.toLowerCase())
+      ) {
+        continue;
+      }
       if (category === "school" && !isSchool) {
         // "a junior at Google" is a job; "goes to Paris" and "I'm at Heathrow" are neither.
         const saysSchool =

@@ -57,6 +57,15 @@ function isCountry(name: string, language: KnownLanguage): boolean {
   return countries.has(name.toLowerCase());
 }
 
+/** Whether a name Stand-In found is a word or a country here ("Corée du Nord"). */
+function isNoName(name: string, language: KnownLanguage, words: DetailWords): boolean {
+  return words.noNames.test(name) || isCountry(name, language);
+}
+
+/** A feast that is also a town in Brazil: "presente de Natal", "a ceia de Natal". */
+const BEFORE_CHRISTMAS =
+  /(?:presentes?|árvore|ceia|feliz|véspera|noite|férias|dia|época|jantar|festas?|no|neste|esse|este|até o|depois do)(?: de)? $/iu;
+
 /** Whether what comes before a name may as well lead to a person: "I work for". */
 function isForSomeone(before: string): boolean {
   return /(?<!\p{L})(?:por|para|pra|con|com|pour|par|avec|für|von)(?: \p{Ll}+)? $/iu.test(before);
@@ -171,6 +180,7 @@ export function localDetails(
     ? namedIn(words.placeCues)
     : [...namedIn(words.placeCues), ...namedIn(words.inPlace)];
   for (const { name, range } of placePhrases) {
+    if (name === "Natal" && BEFORE_CHRISTMAS.test(justBefore(text, range.start))) continue;
     const city = isTown(name) ? cityAtStartOf(name) : null;
     if (city) addKind("place", { start: range.start, end: range.start + city.length }, words.place);
   }
@@ -214,8 +224,9 @@ export function localDetails(
   for (const change of changes) {
     const range = { start: change.startIndex, end: change.endIndex };
     const { category, original } = change;
-    if (category === "name" && words.noNames.test(original)) continue;
+    if (category === "name" && isNoName(original, language, words)) continue;
     if (category === "place" || category === "employer") {
+      if (original === "Natal" && BEFORE_CHRISTMAS.test(justBefore(text, range.start))) continue;
       if (isCountry(original, language) || words.regions.test(original)) continue;
       addKind(category, range, category === "place" ? words.place : words.employer);
     } else if (category === "school") {
@@ -241,7 +252,11 @@ export function localDetails(
 }
 
 /** Whether a change of Stand-In's is reworded by `localDetails`, and not to be used as it is. */
-export function isReworded({ category, original }: Change, words: DetailWords): boolean {
+export function isReworded(
+  { category, original }: Change,
+  language: KnownLanguage,
+  words: DetailWords,
+): boolean {
   return (
     category === "place" ||
     category === "employer" ||
@@ -249,6 +264,6 @@ export function isReworded({ category, original }: Change, words: DetailWords): 
     category === "street-address" ||
     NUMBER_CATEGORIES.has(category) ||
     WORDED_IN_ENGLISH.has(category) ||
-    (category === "name" && words.noNames.test(original))
+    (category === "name" && isNoName(original, language, words))
   );
 }

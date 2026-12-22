@@ -9,6 +9,7 @@ import { findWorkplaces } from "./check-workplaces.ts";
 import { isCommonElsewhere, type Language } from "./languages/language.ts";
 import { isReworded, localDetails } from "./languages/local-details.ts";
 import { packOf } from "./languages/packs.ts";
+import { isNoDetail } from "./not-details.ts";
 import { findChanges } from "./stand-in/rewrite.ts";
 import type { Change, DetailCategory } from "./stand-in/types.ts";
 import { justBefore } from "./text-edits.ts";
@@ -71,7 +72,9 @@ function isNoWorkplace(text: string, change: Change): boolean {
 /** One tell per detail, each with the change Stand-In would make, then those only a phrase tells. */
 export function checkDetails(text: string, language: Language = "en"): FoundTell[] {
   if (language !== "en") return checkDetailsElsewhere(text, language);
-  const changes = findChanges(text).filter((change) => !isNoWorkplace(text, change));
+  const changes = findChanges(text).filter(
+    (change) => !isNoWorkplace(text, change) && !isNoDetail(text, change),
+  );
   const taken = changes.map((change) => ({
     start: change.startIndex,
     end: change.endIndex,
@@ -116,8 +119,9 @@ export function checkDetails(text: string, language: Language = "en"): FoundTell
 /** The tells for details in a draft that isn't in English. */
 function checkDetailsElsewhere(text: string, language: Language): FoundTell[] {
   const changes = findChanges(text).filter(
-    ({ category, original }) =>
-      category !== "name" || !isCommonElsewhere(original.split(" ")[0] ?? ""),
+    (change) =>
+      !isNoDetail(text, change) &&
+      (change.category !== "name" || !isCommonElsewhere(change.original.split(" ")[0] ?? "")),
   );
   const pack = packOf(language);
   if (language === "other" || !pack) {
@@ -133,7 +137,9 @@ function checkDetailsElsewhere(text: string, language: Language): FoundTell[] {
     local.some(({ ranges }) =>
       ranges.some((range) => change.startIndex < range.end && range.start < change.endIndex),
     );
-  const kept = changes.filter((change) => !isReworded(change, pack.details) && !isLocal(change));
+  const kept = changes.filter(
+    (change) => !isReworded(change, language, pack.details) && !isLocal(change),
+  );
   return [
     ...local.map(({ category, name, ranges, edits }): FoundTell => {
       const first = edits[0]?.replacement;
@@ -162,6 +168,15 @@ function tellOf(text: string, change: Change): FoundTell {
   const nearAt =
     change.category === "place" ? nearBefore(text, change.startIndex) : change.startIndex;
   const replacement = nearAt < change.startIndex && said ? `in ${said}` : said;
+  // "Lansing Michigan" is "Michigan", said once.
+  const after = text.slice(change.endIndex);
+  const isSaidNext =
+    change.category === "place" &&
+    said !== "" &&
+    /^,? /.test(after) &&
+    after.replace(/^,? /, "").startsWith(said);
+  const end =
+    change.endIndex + (isSaidNext ? (/^,? /.exec(after)?.[0].length ?? 0) + said.length : 0);
   return {
     key: `detail:${change.category}:${change.original.toLowerCase()}`,
     group: "details",
@@ -174,7 +189,7 @@ function tellOf(text: string, change: Change): FoundTell {
         start: signs
           ? text.slice(0, change.startIndex).replace(/\s*[-~—–]?[ \t]*$/, "").length
           : nearAt,
-        end: signs ? text.length : change.endIndex,
+        end: signs ? text.length : end,
         replacement,
       },
     ],

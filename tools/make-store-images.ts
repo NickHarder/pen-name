@@ -1,10 +1,10 @@
 /**
  * Draw the Chrome Web Store images into `store/images/` from the real, built extension, in the
  * family's shared frames (`tools/store-frames.ts`, the same file in every extension of the family)
- * and in the brand guide's order: (1) the effect, a post with its tells marked and two of the findings;
+ * and in the brand guide's order: (1) the effect, a post with its tells marked;
  * (2) the post without and with Pen Name's fixes; (3) the popup; (4) control, the panel marking
  * what a post shares with the person's usual writing; (5) privacy, the closing line over
- * four short facts. Then the 440x280 small promo tile and the 1400x560 marquee tile. The forum is
+ * four short facts. Then the 440x280 small promo tile and the 1400x560 marquee tile, with two findings. The forum is
  * `store/demo-forum.html`, made up, with no real site's name or look.
  *
  * Run after `npm run build`: `node tools/make-store-images.ts` (needs Playwright's Chromium).
@@ -59,15 +59,23 @@ async function drawImage(
   return page.screenshot();
 }
 
-/** The post with what Pen Name finds in it marked, large, and two findings of its panel beside it. */
-function markedPostBesideFindings(findingsDataUrl: string): string {
+/** The post with what Pen Name finds in it marked, on one card large enough for a phone. */
+function markedPost(): string {
   return `<style>${markStyle(ACCENT_COLOR)}
     .post .mark{display:inline;white-space:nowrap}
-    .post{isolation:isolate;box-sizing:border-box;width:632px;padding:24px 30px 28px;font:24px/1.45 system-ui,sans-serif}
-    .post-head{margin-bottom:12px;font-size:17px;font-weight:600;color:${ACCENT_COLOR}}</style>
-    <div style="display:flex;gap:28px;align-items:center">
-    <div class="card post"><div class="post-head">What Pen Name finds in this post</div>${markedPostHtml("store")}</div>
-    ${cardPicture(findingsDataUrl, 530, pictureAreaHeightInPixels.withSubline)}</div>`;
+    .post{isolation:isolate;box-sizing:border-box;width:1000px;padding:28px 44px 32px;font:31px/1.45 system-ui,sans-serif}
+    .post-head{margin-bottom:12px;font-size:20px;font-weight:600;color:${ACCENT_COLOR}}</style>
+    <div class="card post"><div class="post-head">What Pen Name finds in this post</div>${markedPostHtml("store")}</div>`;
+}
+
+/** Two of the panel's findings, one above the other, large. */
+function twoFindings(first: Buffer, second: Buffer): string {
+  return `<div style="display:grid;gap:22px">${[first, second]
+    .map(
+      (finding) =>
+        `<img class="card" alt="" src="${dataAddressOf(finding)}" style="width:590px;border-radius:17px">`,
+    )
+    .join("")}</div>`;
 }
 
 /** Write one image into `store/images/`. */
@@ -105,7 +113,7 @@ async function main(): Promise<void> {
       await screenshot(
         "Your writing has a fingerprint.",
         "Pen Name shows what could tie an anonymous post to you.",
-        markedPostBesideFindings(dataAddressOf(shots.twoFindings)),
+        markedPost(),
       ),
     );
     writeStoreImage(
@@ -163,7 +171,11 @@ async function main(): Promise<void> {
       await drawImage(
         page,
         marqueeTileSizeInPixels,
-        marqueeTilePage(fontFaceCss, penName, cardPicture(dataAddressOf(shots.findings), 700, 440)),
+        marqueeTilePage(
+          fontFaceCss,
+          penName,
+          twoFindings(shots.phraseFinding, shots.signOffFinding),
+        ),
       ),
     );
   } finally {

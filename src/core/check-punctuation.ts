@@ -63,7 +63,13 @@ const PUNCTUATION_HABITS: readonly PunctuationHabit[] = [
     fixLabel: "Use full stops and commas",
     // Not the dots of a path ("../notes").
     pattern: /(?<![ \t])[ \t]*(?:(?<!\.)\.{2,}(?![./\\])|…)/g,
-    fix: (text, match) => ellipsisReplacement(text, match.end),
+    fix: (text, match) => {
+      // "(tennis, swimming, etc...)": a bracket needs no mark, "etc" its stop.
+      if (/^[)\]]/.test(text.slice(match.end))) {
+        return /\betc$/i.test(justBefore(text, match.start)) ? "." : "";
+      }
+      return ellipsisReplacement(text, match.end);
+    },
   },
   {
     key: "punctuation:dash",

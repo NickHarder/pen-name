@@ -69,7 +69,6 @@ export const SPANISH: LanguagePack = {
         tbn: "también",
         tbien: "también",
         xa: "para",
-        x: "por",
         dnd: "donde",
         cdo: "cuando",
         cnd: "cuando",
@@ -104,6 +103,17 @@ export const SPANISH: LanguagePack = {
           ? "qué"
           : "que",
       when: inLowercase,
+    },
+    {
+      phrase: "x",
+      replacement: "por",
+      // "la variable x", "x + 2": a letter, and a sum.
+      when: (place) =>
+        inLowercase(place) &&
+        !/(?:[\d=+*/(-]|(?<!\p{L})(?:variable|letra|la|el|eje|valor|de|con|y))\s*$/iu.test(
+          place.before,
+        ) &&
+        /^\s+\p{L}{2}/u.test(place.after),
     },
     ...habits({
       porfa: "por favor",
@@ -248,7 +258,7 @@ export const SPANISH: LanguagePack = {
       "(?:trabaj(?:o|a|é|aba|ando|amos|ar)|laburo|laburaba|curr(?:o|aba|ando|é|ar)|chamba|pega|\\d+ años|empleo|emplead[oa]|puesto|contrato|prácticas|becari[oa]|cajer[oa]|camarer[oa]|ingenier[oa]|enfermer[oa]|gerente|encargad[oa]|jefe|jefa|turno|entrevista|me (?:despidieron|echaron|contrataron)|despidieron|despidió|echaron)(?: [\\p{Ll}\\d]+){0,4}? (?:en|de|del|para|con)(?: el| la| los| las)? ",
     ),
     isEmployer: (name) =>
-      !/^(?:Navidad|Semana Santa|Año Nuevo|Internet|Marketing|Recursos Humanos|RRHH|IT|Verano|Dios|Python|Java|Excel)\b/.test(
+      !/^(?:Navidad|Semana Santa|Año Nuevo|Internet|Marketing|Recursos Humanos|RRHH|IT|Verano|Dios|Python|Java|Excel|Git|GitHub|Docker|Linux|Windows|Unity|PowerPoint)\b/.test(
         name,
       ),
     placeCues: cue(
@@ -261,7 +271,7 @@ export const SPANISH: LanguagePack = {
     trips:
       /(?<!\p{L})(?:viaj\p{L}*|visit\p{L}*|turis\p{L}*|vacaciones|hotel|vuelos?|itinerario|qué ver|escapada)(?!\p{L})/iu,
     schoolNames: new RegExp(
-      `(?<![\\p{L}])(?:Colegio|Instituto|IES|CEIP|Escuela|Liceo|Academia)(?: de| del| de la)? ${NAME_IN_CAPITALS}`,
+      `(?<![\\p{L}])(?<!Real )(?:Colegio|Instituto|IES|CEIP|Escuela|Liceo|Academia)(?: de| del| de la)? ${NAME_IN_CAPITALS}`,
       "gu",
     ),
     universityNames: new RegExp(
@@ -278,9 +288,9 @@ export const SPANISH: LanguagePack = {
       "(?:hermano|hermana|hijo|hija|jefe|jefa|amigo|amiga|novio|novia|marido|mujer|esposo|esposa|primo|prima|tío|tía|suegra|suegro|compañero|compañera|ex|vecino|vecina|profesor|profesora|se llama),? ",
     ),
     dates:
-      /(?:(?:el|del|al) )?(?:día )?(?:[12]\d|3[01]|0?[1-9]|1[º°]) de (?<month>enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|setiembre|octubre|noviembre|diciembre)(?: (?:de|del) (?:19|20)\d\d)?/giu,
+      /(?:(?:el|del|al) )?(?:día )?(?:[12]\d|3[01]|0?[1-9]|1[º°]) de (?<month>enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|setiembre|octubre|noviembre|diciembre)(?!\p{L})(?: (?:de|del) (?:19|20)\d\d)?/giu,
     inMonth: "en",
     noNames:
-      /^(?:Che|Mira|Alguien|Sol|Cruz|Mar|Paz|Luz|Dolores|Abril|Domingo|Pero|Sin|El|Una|Está|Sí|Si|Del|Al|Esta|Él|Nada|Ella|Vida|Les|Allí|Gran|Gusta|Mal|Chico|Durante|Casi|Mano|Cara|Toma|Allá|Dar|Eran|Bebé|Di|Rey|Niña|Mía|Querida|Mala|Ésta|Línea|Sal|Dulce|Alma|Doy|Reina|Veré|Bonita|Estrella|Arte|Verla|Esperanza|Irá|Isla|Blanca|Bebe|Debí|Verá|Dará|Dé|Mata|Roma|Gracia|Daría|Vivía|Sabrá|Torre|Leí|Máximo|Cristal|Mina|Flor|Rica|Ronda|Calla|Manda|Abran|Valle|Rubia)(?![\p{L}])/u,
+      /^(?:Che|Mira|Alguien|Sol|Cruz|Mar|Paz|Luz|Dolores|Abril|Domingo|Pero|Sin|El|Una|Está|Sí|Si|Del|Al|Esta|Él|Nada|Ella|Vida|Les|Allí|Gran|Gusta|Mal|Chico|Durante|Casi|Mano|Cara|Toma|Allá|Dar|Eran|Bebé|Di|Rey|Niña|Mía|Querida|Mala|Ésta|Línea|Sal|Dulce|Alma|Doy|Reina|Veré|Bonita|Estrella|Arte|Verla|Esperanza|Irá|Isla|Blanca|Bebe|Debí|Verá|Dará|Dé|Mata|Roma|Gracia|Daría|Vivía|Sabrá|Torre|Leí|Máximo|Cristal|Mina|Flor|Rica|Ronda|Calla|Manda|Abran|Valle|Rubia|Edita|Francés|Inglés|York|Van|Santiago de Chile|Santiago Bernab|Norma UNE)(?![\p{L}])/u,
   },
 };
