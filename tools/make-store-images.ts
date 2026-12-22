@@ -14,7 +14,7 @@ import { join } from "node:path";
 
 import { chromium, type Page } from "playwright";
 
-import { markedPostHtml, markStyle } from "./demo-post.ts";
+import { markedPostHtml, markStyle, STORE_POST } from "./demo-post.ts";
 import { takeShots } from "./promo-shots.ts";
 
 import {
@@ -65,7 +65,7 @@ function markedPost(): string {
     .post .mark{display:inline;white-space:nowrap}
     .post{isolation:isolate;box-sizing:border-box;width:1000px;padding:28px 44px 32px;font:31px/1.45 system-ui,sans-serif}
     .post-head{margin-bottom:12px;font-size:20px;font-weight:600;color:${ACCENT_COLOR}}</style>
-    <div class="card post"><div class="post-head">What Pen Name finds in this post</div>${markedPostHtml("store")}</div>`;
+    <div class="card post"><div class="post-head">What Pen Name finds in this post</div>${markedPostHtml("store", STORE_POST)}</div>`;
 }
 
 /** Two of the panel's findings, one above the other, large. */
