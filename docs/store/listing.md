@@ -52,9 +52,22 @@ built-in language model through the Prompt API; Pen Name downloads no model and 
 
 ## Data usage (privacy practices tab)
 
-- Does not collect any of the listed data types. The post being checked is read in the page in
-  memory and never stored or transmitted. The usual writing the person pastes is kept in the
-  extension's local storage on the device, never synced or transmitted.
+Chrome's [user data FAQ](https://developer.chrome.com/docs/webstore/program-policies/user-data-faq)
+asks for data to be disclosed even when it is only handled on the device, so tick what Pen Name
+reads or keeps:
+
+- **Personally identifiable information**: the names, addresses, contact details and ID numbers it
+  looks for in the post being checked, and any in the usual writing the person pastes.
+- **Financial and payment information**: the card and bank account numbers it looks for in the post.
+- **Authentication information**: the secret keys it looks for in the post.
+- **Personal communications**: the box being checked can hold a message, and the usual writing can
+  hold emails and messages.
+- **Website content**: the text of the box the person asks it to check.
+
+None of it is sent anywhere. The post is read in the page's memory and not kept; one handed to the
+writing pad waits in the browser's session memory until the pad opens. The usual writing stays in the
+extension's local storage on the device, never synced.
+
 - Certify: not sold to third parties; not used or transferred for purposes unrelated to the single
   purpose; not used for creditworthiness or lending.
 
