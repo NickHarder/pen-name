@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="16 16 96 96">
+  <title>Pen Name</title>
+  <!-- The 16-pixel drawing: the tile fills the canvas, the nib is bolder, the bar stays. -->
+  <rect x="16" y="16" width="96" height="96" rx="20" fill="#0f6273"/>
+  <path d="M64 86 L38 52 Q37 38 52 30 L54 22 H74 L76 30 Q91 38 90 52 Z" fill="#ffffff"/>
+  <circle cx="64" cy="54" r="7" fill="#0f6273"/>
+  <rect x="30" y="92" width="68" height="12" rx="6" fill="#86d0db"/>
+</svg>

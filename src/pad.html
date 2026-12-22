@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="color-scheme" content="light dark" />
+    <title>Pen Name writing pad</title>
+    <link rel="stylesheet" href="page-style.css" />
+  </head>
+  <body>
+    <main>
+      <header>
+        <img src="icons/icon-128.png" alt="" />
+        <h1>Writing pad</h1>
+      </header>
+      <p class="lead">Write or paste your post. Pen Name points out what could give you away. Nothing leaves this page.</p>
+
+      <textarea id="draft" aria-label="Your post" spellcheck="true"></textarea>
+      <div class="pad-actions">
+        <button type="button" id="fix-all" class="primary">Fix all</button>
+        <button type="button" id="rewrite" hidden>Rewrite in a plain voice</button>
+        <button type="button" id="copy">Copy</button>
+        <button type="button" id="put-back" hidden>Put back in the box</button>
+      </div>
+      <p id="status" class="muted" role="status"></p>
+
+      <section id="rewrite-box" class="rewrite" hidden>
+        <p class="muted">The plain version, written by the language model built into Chrome, on your computer:</p>
+        <div id="rewrite-result" class="result" aria-live="polite"></div>
+        <p id="rewrite-tells" class="muted"></p>
+        <div class="pad-actions">
+          <button type="button" id="use-rewrite" class="primary">Use this version</button>
+          <button type="button" id="discard-rewrite">Discard</button>
+        </div>
+        <p class="muted">Check that it still says what you meant. A model can drop or change details.</p>
+      </section>
+
+      <div id="tells" class="pen-name tells-panel"></div>
+    </main>
+    <script src="pad.js"></script>
+  </body>
+</html>

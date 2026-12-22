@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Create a post · Commons</title>
+    <style>
+      /* A made-up forum for the store pictures: no real site's name, logo or look. */
+      body { margin: 0; font: 15px/1.5 system-ui, sans-serif; background: #e9ecef; color: #1c1f23; }
+      .bar { display: flex; align-items: center; gap: 10px; padding: 12px 28px; background: #ffffff; border-bottom: 1px solid #d5d9de; }
+      .dot { width: 26px; height: 26px; border-radius: 50%; background: #5a6b7d; }
+      .bar strong { font-size: 17px; }
+      main { max-width: 600px; margin: 24px 0 0 32px; background: #ffffff; border: 1px solid #d5d9de; border-radius: 10px; padding: 18px 22px; }
+      h1 { font-size: 19px; margin: 0 0 12px; }
+      .community { color: #5a6b7d; font-size: 13px; margin-bottom: 10px; }
+      input { width: 100%; box-sizing: border-box; font: inherit; padding: 8px 10px; border: 1px solid #c9ced4; border-radius: 6px; margin-bottom: 10px; }
+      textarea { width: 100%; box-sizing: border-box; height: 250px; font: inherit; padding: 10px; border: 1px solid #c9ced4; border-radius: 6px; resize: none; }
+      .post { margin-top: 10px; text-align: right; }
+      .post button { font: inherit; font-weight: 600; padding: 6px 18px; border-radius: 16px; border: 0; background: #3c5a78; color: #fff; }
+    </style>
+  </head>
+  <body>
+    <div class="bar"><span class="dot"></span><strong>Commons</strong></div>
+    <main>
+      <h1>Create a post</h1>
+      <div class="community">in c/workadvice · posting as throwaway_8812</div>
+      <input value="Is it time to quit?" aria-label="Title" />
+      <textarea id="composer" aria-label="Post"></textarea>
+      <div class="post"><button type="button">Post</button></div>
+    </main>
+  </body>
+</html>
