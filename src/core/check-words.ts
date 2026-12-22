@@ -125,6 +125,12 @@ function yourOrYouAre(place: Place): string {
     : "your";
 }
 
+/** Two words, the second only where it doesn't follow already: "kinda of", "wanna to". */
+function unlessSaid(first: string, second: string): (place: Place) => string {
+  return (place) =>
+    new RegExp(`^\\s+${second}\\b`, "i").test(place.after) ? first : `${first} ${second}`;
+}
+
 /** Not followed by any of these words. */
 function notBefore(words: RegExp): (place: Place) => boolean {
   return (place) => !words.test(place.after);
@@ -248,12 +254,17 @@ const SHORTHAND = withPatterns([
   { phrase: "w/", replacement: "with" },
   { phrase: "w/o", replacement: "without" },
   { phrase: "gonna", replacement: "going to" },
-  { phrase: "wanna", replacement: "want to" },
+  { phrase: "wanna", replacement: unlessSaid("want", "to") },
   { phrase: "gotta", replacement: "have to" },
-  { phrase: "kinda", replacement: "kind of" },
-  { phrase: "sorta", replacement: "sort of" },
+  { phrase: "kinda", replacement: unlessSaid("kind", "of") },
+  { phrase: "sorta", replacement: unlessSaid("sort", "of") },
   { phrase: "dunno", replacement: "don't know" },
-  { phrase: "def", replacement: "definitely", when: isLowercase },
+  {
+    phrase: "def",
+    replacement: "definitely",
+    // "def main(": code pasted without marks.
+    when: (place) => isLowercase(place) && !/^\s+\w+\s*\(/.test(place.after),
+  },
   {
     phrase: "prob",
     replacement: "probably",
@@ -278,7 +289,12 @@ const SHORTHAND = withPatterns([
   { phrase: "l8r", replacement: "later" },
   { phrase: "2nite", replacement: "tonight" },
   { phrase: "ty", replacement: "thanks", when: isLowercase },
-  { phrase: "np", replacement: "no problem", when: isLowercase },
+  {
+    phrase: "np",
+    replacement: "no problem",
+    when: (place) =>
+      isLowercase(place) && !/\bas\s+$/.test(place.before) && !/^[.[(]\w/.test(place.after),
+  },
   { phrase: "yall", replacement: "you all" },
   { phrase: "yeah", replacement: "yes" },
   { phrase: "yep", replacement: "yes" },

@@ -29,19 +29,39 @@ const COMMON_WORDS_BY_LANGUAGE: Readonly<Record<string, string>> = {
   es:
     "de la que el en y los se del las un por con no una su para es al lo como más pero sus le ya o porque muy sin sobre " +
     "también me hasta hay donde quien desde todo todos nos uno ni eso esto ese esta este mi mis qué yo está están tengo " +
-    "soy he ha hace estoy tiene son fue cuando así algo alguien alguno mucho trabajo te tu si sé cómo vos ellos hola gracias xq",
+    "soy he ha hace estoy tiene son fue cuando así algo alguien alguno mucho trabajo te tu si sé cómo vos ellos hola gracias xq" +
+    " puedes puede puedo pueden podrías podría cuál cuáles hacer dame dime quiero mejor tener años tiempo ahora" +
+    " alguna algún algunos algunas otro otra otros mismo debe debería tienes tienen tenía eres eran era estaba" +
+    " estaban había hacía decir dijo siempre nunca nada antes después luego entonces además gente casa vida día" +
+    " días año muchos muchas aunque mientras dónde cualquier esos esas estos estas mas podrias poco creo quería fui ella" +
+    " nosotros aquí ahí nuevo tan dos tres usted",
   fr:
     "de la le et les des en un du une que est pour qui dans par plus pas au aux sur ne se ce il ils elle sont avec je mais " +
     "on nous vous mon ma mes son sa ses suis ai a été cette ces tout tous comme moi si ou où y fait très bien quand " +
-    "aussi même sans depuis chez quoi ça être avoir donc peut leur tu te me bonjour salut merci",
+    "aussi même sans depuis chez quoi ça être avoir donc peut leur tu te me bonjour salut merci" +
+    " quel quelle quels quelles faire peux peut-être pourquoi veux veut ont était étais avait avais autre" +
+    " autres deux vie temps combien alors ans jour jours maintenant toujours jamais rien encore après avant" +
+    " beaucoup peu trop puis notre votre leurs eux lui personne chose fois cela oui moins faut fais avez êtes" +
+    " sous vers contre entre parce toutes toute ainsi donne aujourd'hui dit dis petit petite j'ai c'est n'ai" +
+    " d'un d'une qu'il qu'on m'a l'ai",
   de:
     "der die und in den von zu das mit sich des auf für ist im dem nicht ein eine als auch es an aus er hat dass sie nach " +
     "bei ich mir mich mein meine meinem meinen aber wie noch nur war habe bin was oder wenn so wir ihr man schon mehr sehr hier kann " +
-    "einen einem einer zum zur vor doch jetzt immer mal kein keine sind haben ja hallo danke alles wohne heuer kostet nimmer",
+    "einen einem einer zum zur vor doch jetzt immer mal kein keine sind haben ja hallo danke alles wohne heuer kostet nimmer" +
+    " kannst können könnte könnten würde würden werden wird wurde gibt geben diese dieser dieses diesen welche" +
+    " welcher welches warum wieso über zwischen muss müssen sollte soll will möchte bitte viele viel dann denn" +
+    " weil etwas nichts ohne durch gegen unter beim seit bis wieder nun damit darauf davon dazu dabei gerne gut" +
+    " besser andere anderen ganz einfach heute gestern waren hatte hatten deine deiner dir dich euch uns unsere" +
+    " ihre ihren leute jahre jahren wo welchen gerade vom eines",
   pt:
     "de a o que e do da em um para é com não uma os no se na por mais as dos como mas foi ao ele das tem seu sua ou quando " +
     "muito há nos já está eu também só pelo pela até isso ela entre depois sem mesmo aos quem me esse essa você vocês meu " +
-    "minha estou tenho são fazer porque aqui alguém vc pra oi olá obrigado uns meus num numa ser trabalho",
+    "minha estou tenho são fazer porque aqui alguém vc pra oi olá obrigado uns meus num numa ser trabalho" +
+    " pode poderia podem quais qual faz fez quero bem agora ainda anos vida pessoas pessoa coisa coisas nada" +
+    " tudo todos toda todo nunca sempre então assim outro outra outros algum alguma alguns algumas nenhum onde" +
+    " tinha tive estava estavam foram fui era eram eles elas nós dele dela deles desse dessa disso neste nesta" +
+    " nesse nessa pouco muita muitos muitas melhor dia dias casa vou vai vamos ter teria seria sendo ficar" +
+    " fiquei acho sei disse dizer lá cá lhe seus suas teu tua mim preciso gostaria escreva qualquer além será",
   it:
     "di che è e la il un a per in una sono mi ho non ma lo ha le si ti i con cosa se io come da ci no questo qui hai sei " +
     "del bene tu sì me più al mio c'è perché lei solo te era gli tutto della così mia ne questa fare quando nel anche",
@@ -59,10 +79,18 @@ const COMMON_WORDS_BY_LANGUAGE: Readonly<Record<string, string>> = {
 
 /** Letters and marks one language has and the others here don't. */
 const TELLING_LETTERS: ReadonlyArray<readonly [KnownLanguage, RegExp]> = [
-  ["es", /[ñ¿¡]/i],
-  ["pt", /[ãõ]/i],
-  ["de", /[ßü]/i],
-  ["fr", /[œêù]|\b(?:j|qu|l|d|n|c)['’][a-zéêh]/i],
+  ["es", /[ñ¿¡]|\p{L}(?:ción|ciones)(?!\p{L})/iu],
+  ["pt", /[ãõ]|ç(?:o|a)s?(?!\p{L})/iu],
+  ["de", /[ßü„]|\p{L}ä\p{L}/iu],
+  ["fr", /[œêùè]|\b(?:j|qu|l|d|n|c)['’][a-zéêh]/i],
+];
+
+/** Letters several of them share, English aside, and what each is worth. */
+const SHARED_LETTERS: ReadonlyArray<readonly [RegExp, readonly KnownLanguage[]]> = [
+  [/[áíóú]/i, ["es", "pt"]],
+  [/[âô]/i, ["fr", "pt"]],
+  [/[äö]/i, ["de"]],
+  [/[éà]/i, ["es", "fr", "pt"]],
 ];
 
 /** For each common word, the languages that use it. */
@@ -81,6 +109,9 @@ const WORDS_READ = 400;
 
 /** How sure another language must be before a text is taken for anything but English. */
 const FEWEST_POINTS = 1.5;
+
+/** Enough in a line or two with next to no English in it: "Explícame cómo funciona un reactor". */
+const FEWEST_POINTS_ALONE = 0.9;
 
 /** Whether most of a text's letters are of another script than Latin. */
 function isInAnotherScript(text: string): boolean {
@@ -103,9 +134,14 @@ export function languageOf(text: string): Language {
     for (const language of languages ?? []) add(language, 1 / (languages?.length ?? 1));
   }
   for (const [language, letters] of TELLING_LETTERS) if (letters.test(start)) add(language, 1);
+  for (const [letters, languages] of SHARED_LETTERS) {
+    if (letters.test(start)) for (const language of languages) add(language, 1 / languages.length);
+  }
   const [first = ["en", 0] as const] = [...points].sort((one, other) => other[1] - one[1]);
   const [language, most] = first;
-  if (most < FEWEST_POINTS || most < (points.get("en") ?? 0) * 1.3) return "en";
+  const english = points.get("en") ?? 0;
+  const isSure = most >= FEWEST_POINTS && most >= english * 1.3;
+  if (!isSure && !(most >= FEWEST_POINTS_ALONE && most >= english * 3)) return "en";
   return language in LANGUAGE_NAMES ? (language as KnownLanguage) : "other";
 }
 

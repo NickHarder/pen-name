@@ -4,7 +4,7 @@
  * turns the thought ("But") and a long sentence are the writer's to change.
  */
 import type { Language } from "./languages/language.ts";
-import { removalEdit, startsSentence, wordsOf } from "./text-edits.ts";
+import { removalEdit, startsListItem, startsSentence, wordsOf } from "./text-edits.ts";
 import type { FoundTell } from "./types.ts";
 
 /** One word that opens sentences. */
@@ -65,14 +65,19 @@ const FEWEST_OPENINGS = 3;
 /** And how large a share of all the sentences. */
 const SMALLEST_SHARE = 0.25;
 
-/** A sentence longer than this many words runs on; the average is under 20. */
-const LONGEST_SENTENCE = 50;
+/**
+ * A sentence longer than this many words runs on. In 2,248 public posts the average was 19 words,
+ * and one sentence in 70 was longer than this; at fifty words, one post in five had one.
+ */
+const LONGEST_SENTENCE = 60;
 
 /** The tells in how a draft's sentences are built. */
 export function checkSentences(text: string, language: Language = "en"): FoundTell[] {
   const words = wordsOf(text);
   const starts = words.flatMap((word, index) =>
-    index === 0 || startsSentence(text, word.start) ? [index] : [],
+    index === 0 || startsSentence(text, word.start) || startsListItem(text, word.start)
+      ? [index]
+      : [],
   );
   const tells: FoundTell[] = [];
   for (const { word, canGo, notBefore } of OPENERS[language] ?? []) {
@@ -108,7 +113,7 @@ export function checkSentences(text: string, language: Language = "en"): FoundTe
       key: "sentences:long",
       group: "phrases",
       label: long.length === 1 ? "A very long sentence" : `Very long sentences (${long.length})`,
-      why: "Few people run on past fifty words. Split it where a thought ends.",
+      why: "Most sentences are under twenty words, so one of over sixty stands out. Split it where a thought ends.",
       ranges: long,
       edits: [],
       fixLabel: "",

@@ -80,18 +80,9 @@ async function panelPartBox(
 }
 
 /** A picture of one group of the panel's tells, with a little of the panel around it. */
-async function groupShot(
-  context: BrowserContext,
-  page: Page,
-  words: RegExp,
-  lastTell?: RegExp,
-): Promise<Buffer> {
+async function groupShot(context: BrowserContext, page: Page, words: RegExp): Promise<Buffer> {
   const box = await panelPartBox(context, page, "group", words);
   const margin = 10;
-  if (lastTell) {
-    const last = await panelPartBox(context, page, "tell", lastTell);
-    box.height = last.y + last.height - box.y;
-  }
   return page.screenshot({
     clip: {
       x: box.x - margin,
@@ -100,6 +91,11 @@ async function groupShot(
       height: box.height + margin,
     },
   });
+}
+
+/** A picture of one finding's card. */
+async function tellShot(context: BrowserContext, page: Page, words: RegExp): Promise<Buffer> {
+  return page.screenshot({ clip: await panelPartBox(context, page, "tell", words) });
 }
 
 /** A picture of the post's box alone, narrow and as tall as its text, so its words read large. */
@@ -153,10 +149,10 @@ export interface Shots {
   /** The post's box alone, before and after "Fix all". */
   readonly boxBefore: Buffer;
   readonly boxAfter: Buffer;
-  /** The panel's first two pet phrases, large enough to read. */
-  readonly twoFindings: Buffer;
-  /** All the panel's pet phrases, for the marquee tile. */
-  readonly findings: Buffer;
+  /** Single findings from a narrow window's panel, to be shown large: a phrase, a spelling, a sign-off. */
+  readonly phraseFinding: Buffer;
+  readonly spellingFinding: Buffer;
+  readonly signOffFinding: Buffer;
   /** The panel's phrases that a post shares with the usual writing. */
   readonly sharedFindings: Buffer;
   readonly popup: Buffer;
@@ -221,8 +217,11 @@ export async function takeShots(): Promise<Shots> {
     });
     await openPanel();
     await page.waitForTimeout(500);
-    const twoFindings = await groupShot(context, page, /reckon/, /^“To be honest”/);
-    const findings = await groupShot(context, page, /reckon/);
+    await page.setViewportSize({ width: 352, height: 700 });
+    const phraseFinding = await tellShot(context, page, /^“reckon”/);
+    const spellingFinding = await tellShot(context, page, /^British spelling/);
+    const signOffFinding = await tellShot(context, page, /^Signing off/);
+    await page.setViewportSize({ width: 1060, height: 700 });
     // Fix everything through the panel's own "Fix all" button.
     await clickPanelButton(context, page, /^Fix all/);
     await page.waitForTimeout(300);
@@ -244,7 +243,15 @@ export async function takeShots(): Promise<Shots> {
     await popupPage.setViewportSize({ width: 320, height: 200 });
     await popupPage.goto(`chrome-extension://${extensionId}/popup.html`);
     const popup = await popupPage.locator("body").screenshot();
-    return { boxBefore, boxAfter, twoFindings, findings, sharedFindings, popup };
+    return {
+      boxBefore,
+      boxAfter,
+      phraseFinding,
+      spellingFinding,
+      signOffFinding,
+      sharedFindings,
+      popup,
+    };
   } finally {
     await context.close();
   }

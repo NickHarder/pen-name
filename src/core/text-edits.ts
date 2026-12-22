@@ -88,6 +88,11 @@ export function startsSentence(text: string, index: number): boolean {
   return !MAYBE_LAST_ABBREVIATION.test(written) || next !== next.toLowerCase();
 }
 
+/** Whether an index starts an item of a list: after a line's "- ", "* " or "2. ". */
+export function startsListItem(text: string, index: number): boolean {
+  return /(?:^|\n)[ \t]*(?:[-*•–—]|\d{1,3}[.)])[ \t]+$/.test(justBefore(text, index));
+}
+
 /**
  * The edit that takes a word or phrase out of a sentence: the comma or the space beside it goes
  * too, and the next word is capitalised when the phrase began the sentence ("Honestly, it works"
