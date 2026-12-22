@@ -9,7 +9,14 @@ import type { CheckOptions } from "../core/types.ts";
 import { type Composer, composerText, writeComposer } from "./composer.ts";
 import { makeElement, makeIcon } from "./dom.ts";
 import { TELLS_STYLESHEET } from "./tells-style.ts";
-import { HONESTY_LINE, meterOf, tellsListOf } from "./tells-view.ts";
+import {
+  fixAllLabel,
+  fixableCount,
+  focusedFixIn,
+  focusFixNear,
+  reportOf,
+  spokenCount,
+} from "./tells-view.ts";
 
 /** The panel's own layout, beside the tells list's. */
 const PANEL_STYLESHEET = `
@@ -281,14 +288,17 @@ export class Panel {
     if (!this.composer || this.isWriting) {
       return false;
     }
-    const focusedAt = this.focusedFix();
+    const focusedAt = focusedFixIn(this.panel, this.root.activeElement);
     this.isWriting = true;
     try {
       return await writeComposer(this.composer, text);
     } finally {
       this.isWriting = false;
       this.refresh();
-      this.focusNearFix(focusedAt);
+      // After a fix made from the keyboard, on to the next one; when none is left, to the box.
+      if (focusedAt !== null && !focusFixNear(this.panel, focusedAt)) {
+        this.focusComposer();
+      }
     }
   }
 
@@ -317,27 +327,6 @@ export class Panel {
     }
   }
 
-  /** Which fix button has the keyboard focus: its place in the list, or null when none has. */
-  private focusedFix(): number | null {
-    const focused = this.root.activeElement;
-    const place = [...this.panel.querySelectorAll(".fix")].indexOf(focused as Element);
-    return place === -1 ? null : place;
-  }
-
-  /** After a fix made from the keyboard, go on to the next fix; when none is left, to the box. */
-  private focusNearFix(place: number | null): void {
-    if (place === null) {
-      return;
-    }
-    const fixes = [...this.panel.querySelectorAll<HTMLButtonElement>(".fix")];
-    const next = fixes[Math.min(place, fixes.length - 1)];
-    if (next) {
-      next.focus();
-    } else {
-      this.focusComposer();
-    }
-  }
-
   /** Say something to a screen reader, once the live region is on the page to be heard. */
   private announce(words: string): void {
     setTimeout(() => {
@@ -356,16 +345,9 @@ export class Panel {
     }
     const check = checkWriting(composerText(this.composer), this.options.checkOptions);
     this.check = check;
-    const count = check.tells.length;
-    this.announce(
-      count === 0
-        ? "Pen Name: nothing stands out."
-        : `Pen Name: ${count} ${count === 1 ? "tell" : "tells"}.`,
-    );
+    this.announce(`Pen Name: ${spokenCount(check)}`);
     this.body.replaceChildren(
-      meterOf(this.document, check),
-      makeElement(this.document, "p", { className: "honesty", text: HONESTY_LINE }),
-      tellsListOf(this.document, check, {
+      ...reportOf(this.document, check, {
         onFix: (tell) => void this.apply(fixTell(check.text, tell)),
       }),
     );
@@ -389,9 +371,9 @@ export class Panel {
 
   /** Draw the buttons under the list. */
   private showActions(check: WritingCheck): void {
-    const fixable = check.tells.filter((tell) => tell.edits.length > 0).length;
+    const fixable = fixableCount(check);
     if (fixable > 0) {
-      this.addAction("primary", fixable > 1 ? `Fix all ${fixable}` : "Fix all", () => {
+      this.addAction("primary", fixAllLabel(check), () => {
         void this.apply(fixAll(check));
       });
     }

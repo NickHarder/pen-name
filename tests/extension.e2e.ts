@@ -169,7 +169,7 @@ async function openPanel(page: Page): Promise<void> {
     if (tab?.id === undefined) throw new Error(`no tab at ${address}`);
     await chrome.scripting.executeScript({
       target: { tabId: tab.id },
-      files: ["content-script.js"],
+      files: ["checks.js", "content-script.js"],
     });
   }, page.url());
 }
@@ -407,7 +407,7 @@ describe("a page that gets in the way", () => {
     await openPanel(page);
     await expect.poll(() => panelText(page)).toContain("Many tells");
     await page.$eval("#composer", (box) => ((box as HTMLTextAreaElement).value = ""));
-    await expect.poll(() => panelText(page), { timeout: 4_000 }).toContain("Nothing stands out");
+    await expect.poll(() => panelText(page), { timeout: 4_000 }).toContain("Nothing written yet");
     await page.$eval("#composer", (box) => box.remove());
     await expect.poll(() => panelText(page), { timeout: 4_000 }).toContain("Click in the box");
     await page.close();
@@ -462,7 +462,57 @@ describe("the writing pad", () => {
   });
 });
 
+describe("the welcome page", () => {
+  it("fixes the example, lets Ctrl+Z take it back, and stays on the keyboard", async () => {
+    const page = await context.newPage();
+    await page.goto(`chrome-extension://${extensionId}/welcome.html`);
+    const example = await page.inputValue("#try-input");
+    await page.locator("#try-tells .fix").first().press("Enter");
+    expect(await page.evaluate(() => document.activeElement?.className)).toBe("fix");
+    await page.click("#try-fix-all");
+    await expect.poll(() => page.textContent("#try-tells")).toContain("Nothing stands out");
+    expect(await page.isHidden("#try-fix-all")).toBe(true);
+    await page.focus("#try-input");
+    await page.keyboard.press("ControlOrMeta+Z");
+    await page.keyboard.press("ControlOrMeta+Z");
+    expect(await page.inputValue("#try-input")).toBe(example);
+    await page.close();
+  });
+
+  it("can reach no other site", async () => {
+    const page = await context.newPage();
+    await page.goto(`chrome-extension://${extensionId}/pad.html`);
+    const reached = await page.evaluate(() =>
+      fetch("https://forum.example/plain", { mode: "no-cors" }).then(
+        () => true,
+        () => false,
+      ),
+    );
+    expect(reached).toBe(false);
+    await page.close();
+  });
+});
+
 describe("the settings", () => {
+  it("keeps what was pasted just before the tab closed, and deletes it when asked", async () => {
+    const usual = (): Promise<string | undefined> =>
+      worker.evaluate(async () => {
+        const stored = await chrome.storage.local.get("settings");
+        return (stored.settings as { usualWriting?: string } | undefined)?.usualWriting;
+      });
+    const page = await context.newPage();
+    await page.goto(`chrome-extension://${extensionId}/options.html`);
+    expect(await page.isHidden("#delete-usual")).toBe(true);
+    await page.fill("#usual-writing", "Pasted and gone.");
+    await page.close({ runBeforeUnload: true });
+    await expect.poll(usual).toBe("Pasted and gone.");
+    const again = await context.newPage();
+    await again.goto(`chrome-extension://${extensionId}/options.html`);
+    await again.click("#delete-usual");
+    await expect.poll(usual).toBe("");
+    await again.close();
+  });
+
   it("saves the usual writing, and an open page's panel uses it at its next open", async () => {
     await worker.evaluate(() => chrome.storage.local.remove("settings"));
     const page = await pageWithDraft(

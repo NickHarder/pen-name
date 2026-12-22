@@ -37,8 +37,13 @@ function describeUsualWriting(text: string): string {
   if (words === 0) {
     return "Nothing here yet.";
   }
-  const advice = words < 300 ? " More helps: aim for 300 words or so." : "";
-  return `${words} words.${advice}`;
+  const advice =
+    text.length >= LONGEST_USUAL_WRITING
+      ? " That’s as much as it keeps."
+      : words < 300
+        ? " More helps: aim for 300 words or so."
+        : "";
+  return `${words} ${words === 1 ? "word" : "words"}.${advice}`;
 }
 
 /** Draw the page from the settings and wire each control. */
@@ -48,12 +53,29 @@ async function main(): Promise<void> {
   const usualCount = document.getElementById("usual-count");
   usual.maxLength = LONGEST_USUAL_WRITING;
   usual.value = settings.usualWriting;
-  if (usualCount) usualCount.textContent = describeUsualWriting(usual.value);
-  let saveTimer: ReturnType<typeof setTimeout> | undefined;
-  usual.addEventListener("input", () => {
+  const deleteUsual = document.getElementById("delete-usual");
+  const describe = (): void => {
     if (usualCount) usualCount.textContent = describeUsualWriting(usual.value);
+    if (deleteUsual) deleteUsual.hidden = usual.value === "";
+  };
+  const saveUsual = (): void => {
     clearTimeout(saveTimer);
-    saveTimer = setTimeout(() => void save({ usualWriting: usual.value }), SAVE_DELAY_MS);
+    if (usual.value !== settings.usualWriting) void save({ usualWriting: usual.value });
+  };
+  let saveTimer: ReturnType<typeof setTimeout> | undefined;
+  describe();
+  usual.addEventListener("input", () => {
+    describe();
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(saveUsual, SAVE_DELAY_MS);
+  });
+  // Closing the tab right after a paste must not lose it.
+  window.addEventListener("pagehide", saveUsual);
+  deleteUsual?.addEventListener("click", () => {
+    usual.focus();
+    usual.value = "";
+    describe();
+    saveUsual();
   });
 
   for (const radio of document.querySelectorAll<HTMLInputElement>('input[name="spelling"]')) {

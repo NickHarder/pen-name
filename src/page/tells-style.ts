@@ -25,6 +25,7 @@ export const TELLS_STYLESHEET = `
 .meter-bar { height: 6px; border-radius: 3px; background: var(--hairline); overflow: hidden; }
 .meter-fill { height: 100%; border-radius: 3px; background: var(--accent); }
 .honesty { color: var(--muted); font-size: 12px; margin: 0; }
+.list { display: grid; gap: 6px; }
 .group { display: grid; gap: 6px; }
 .group-name {
   margin: 6px 0 0; padding: 0; border: 0; font-size: 11px; font-weight: 700; letter-spacing: 0.04em;

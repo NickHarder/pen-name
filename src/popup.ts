@@ -27,7 +27,7 @@ async function checkActiveTab(): Promise<void> {
   try {
     await chrome.scripting.executeScript({
       target: { tabId: activeTab.id },
-      files: ["content-script.js"],
+      files: ["checks.js", "content-script.js"],
     });
     window.close();
   } catch {

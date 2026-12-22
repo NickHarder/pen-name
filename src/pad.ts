@@ -7,7 +7,14 @@
 import { checkWriting, fixAll, fixTell, type WritingCheck } from "./core/check-writing.ts";
 import type { CheckOptions } from "./core/types.ts";
 import { TELLS_STYLESHEET } from "./page/tells-style.ts";
-import { HONESTY_LINE, meterOf, tellsListOf } from "./page/tells-view.ts";
+import {
+  fixAllLabel,
+  fixableCount,
+  focusedFixIn,
+  focusFixNear,
+  reportOf,
+  spokenCount,
+} from "./page/tells-view.ts";
 import { checkAndRememberAvailability, rewriteInPlainVoice } from "./plain-voice-model.ts";
 import { loadSettings, type Settings } from "./settings.ts";
 
@@ -44,32 +51,34 @@ let currentCheck: WritingCheck | null = null;
 let origin: PadDraft | null = null;
 let rewritten = "";
 
-/** Set the draft as if typed (keeps the textarea's undo), then check it. */
+/** Set the draft as if typed (keeps the textarea's undo), check it and say what is left. */
 function setDraft(text: string): void {
+  const focusedAt = focusedFixIn(tellsBox, document.activeElement);
   draftBox.focus();
   draftBox.select();
   if (!document.execCommand("insertText", false, text)) {
     draftBox.value = text;
   }
-  draw();
+  const check = draw();
+  if (focusedAt !== null) {
+    focusFixNear(tellsBox, focusedAt);
+  }
+  status.textContent = spokenCount(check);
 }
 
 /** Check the draft and draw its tells. */
-function draw(): void {
+function draw(): WritingCheck {
   const check = checkWriting(draftBox.value, checkOptions);
   currentCheck = check;
-  const fixable = check.tells.filter((tell) => tell.edits.length > 0).length;
-  fixAllButton.disabled = fixable === 0;
-  fixAllButton.textContent = fixable > 1 ? `Fix all ${fixable}` : "Fix all";
-  rewriteButton.disabled = check.text.trim().length === 0;
-  const honesty = document.createElement("p");
-  honesty.className = "honesty";
-  honesty.textContent = HONESTY_LINE;
+  const isEmpty = check.text.trim() === "";
+  fixAllButton.hidden = fixableCount(check) === 0;
+  fixAllButton.textContent = fixAllLabel(check);
+  copyButton.hidden = isEmpty;
+  rewriteButton.disabled = isEmpty;
   tellsBox.replaceChildren(
-    meterOf(document, check),
-    honesty,
-    tellsListOf(document, check, { onFix: (tell) => setDraft(fixTell(check.text, tell)) }),
+    ...reportOf(document, check, { onFix: (tell) => setDraft(fixTell(check.text, tell)) }),
   );
+  return check;
 }
 
 /** Show whether Chrome can rewrite here, and the button if it can. */
@@ -158,12 +167,20 @@ async function start(): Promise<void> {
       putBackButton.hidden = origin.tabId == null;
     }
   }
-  draftBox.addEventListener("input", draw);
+  draftBox.addEventListener("input", () => {
+    status.textContent = "";
+    draw();
+  });
   fixAllButton.addEventListener("click", () => currentCheck && setDraft(fixAll(currentCheck)));
   rewriteButton.addEventListener("click", () => void rewrite());
   copyButton.addEventListener("click", async () => {
-    await navigator.clipboard.writeText(draftBox.value);
-    status.textContent = "Copied.";
+    try {
+      await navigator.clipboard.writeText(draftBox.value);
+      status.textContent = "Copied.";
+    } catch {
+      draftBox.select();
+      status.textContent = "Chrome didn’t let it copy. The text is selected: copy it with Ctrl+C.";
+    }
   });
   putBackButton.addEventListener("click", () => void putBack());
   byId<HTMLButtonElement>("use-rewrite").addEventListener("click", () => {
