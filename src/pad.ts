@@ -144,7 +144,12 @@ async function start(): Promise<void> {
     usualWriting: settings.usualWriting,
     groupsTurnedOff: new Set(settings.groupsTurnedOff),
   };
-  if (new URLSearchParams(location.search).get("from") === "page") {
+  const from = new URLSearchParams(location.search).get("from");
+  if (from === "blocked") {
+    status.textContent =
+      "Chrome doesn’t let Pen Name read that box. Paste your post here, then copy it back.";
+  }
+  if (from === "page") {
     const stored = await chrome.storage.session.get("padDraft");
     origin = (stored.padDraft as PadDraft | undefined) ?? null;
     await chrome.storage.session.remove("padDraft");

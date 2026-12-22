@@ -17,24 +17,39 @@ interface PadDraft {
   readonly frameId: number;
 }
 
+/** Open the writing pad beside a tab, for the reason in its address. */
+async function openPad(from: "page" | "blocked" | "panel", tab?: chrome.tabs.Tab): Promise<void> {
+  await chrome.tabs.create({
+    url: chrome.runtime.getURL(`pad.html?from=${from}`),
+    index: tab ? tab.index + 1 : undefined,
+  });
+}
+
 /** Put the content script in a tab's frame, which opens the panel there. */
-async function checkWritingIn(tabId: number, frameId = 0): Promise<void> {
+async function checkWritingIn(tab: chrome.tabs.Tab, frameId = 0): Promise<void> {
+  if (tab.id === undefined) {
+    return;
+  }
   try {
     await chrome.scripting.executeScript({
-      target: { tabId, frameIds: [frameId] },
+      target: { tabId: tab.id, frameIds: [frameId] },
       files: ["content-script.js"],
     });
-  } catch (error) {
-    // Chrome's own pages and the Web Store can't be scripted; the popup says so and offers the pad.
-    console.warn("Pen Name can't run on this page:", error);
+  } catch {
+    // Chrome's own pages, the Web Store and another site's frame can't be scripted. The person
+    // asked for a check, so the pad opens and says why.
+    await openPad("blocked", tab);
   }
 }
 
 chrome.runtime.onInstalled.addListener((details) => {
-  chrome.contextMenus.create({
-    id: CHECK_MENU_ID,
-    title: "Check my writing with Pen Name",
-    contexts: ["editable"],
+  // An update finds the last version's item still there, and a second with its id is an error.
+  chrome.contextMenus.removeAll(() => {
+    chrome.contextMenus.create({
+      id: CHECK_MENU_ID,
+      title: "Check my writing with Pen Name",
+      contexts: ["editable"],
+    });
   });
   if (details.reason === "install") {
     void chrome.tabs.create({ url: chrome.runtime.getURL("welcome.html") });
@@ -42,14 +57,14 @@ chrome.runtime.onInstalled.addListener((details) => {
 });
 
 chrome.contextMenus.onClicked.addListener((info, tab) => {
-  if (info.menuItemId === CHECK_MENU_ID && tab?.id !== undefined) {
-    void checkWritingIn(tab.id, info.frameId ?? 0);
+  if (info.menuItemId === CHECK_MENU_ID && tab) {
+    void checkWritingIn(tab, info.frameId ?? 0);
   }
 });
 
 chrome.commands.onCommand.addListener((command, tab) => {
-  if (command === CHECK_COMMAND && tab?.id !== undefined) {
-    void checkWritingIn(tab.id);
+  if (command === CHECK_COMMAND && tab) {
+    void checkWritingIn(tab);
   }
 });
 
@@ -57,16 +72,15 @@ chrome.runtime.onMessage.addListener((message: { type?: string; text?: unknown }
   if (message?.type !== "pen-name:open-pad" || typeof message.text !== "string") {
     return false;
   }
+  if (message.text === "") {
+    void openPad("panel", sender.tab);
+    return false;
+  }
   const draft: PadDraft = {
     text: message.text,
     tabId: sender.tab?.id ?? null,
     frameId: sender.frameId ?? 0,
   };
-  void chrome.storage.session.set({ padDraft: draft }).then(() =>
-    chrome.tabs.create({
-      url: chrome.runtime.getURL("pad.html?from=page"),
-      index: sender.tab ? sender.tab.index + 1 : undefined,
-    }),
-  );
+  void chrome.storage.session.set({ padDraft: draft }).then(() => openPad("page", sender.tab));
   return false;
 });
