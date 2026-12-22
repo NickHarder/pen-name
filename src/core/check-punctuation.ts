@@ -3,6 +3,8 @@
  * stop, ellipses, dashes, "!!", a lowercase "i", smart quotes from a phone), each one a tell, each
  * with a mechanical fix to the plainest form.
  */
+
+import type { Language } from "./languages/language.ts";
 import { findAll, inCapitalsOf, justBefore, startsSentence } from "./text-edits.ts";
 import type { FoundTell, TextEdit } from "./types.ts";
 
@@ -17,9 +19,14 @@ interface PunctuationHabit {
   readonly fix: (
     text: string,
     match: { start: number; end: number; text: string },
+    language: Language,
   ) => string | undefined;
   /** How many matches it takes before the habit is worth a tell. */
   readonly fewestMatches?: number;
+  /** The only languages it is a habit in; every one when not given. */
+  readonly onlyIn?: readonly Language[];
+  /** The languages where everyone writes so. */
+  readonly usualIn?: readonly Language[];
 }
 
 /** What an ellipsis becomes: a full stop before a new sentence, a comma otherwise. */
@@ -94,6 +101,7 @@ const PUNCTUATION_HABITS: readonly PunctuationHabit[] = [
     label: "A space before ? or !",
     why: "Common in French typing, rare in English.",
     fixLabel: "Remove the space",
+    usualIn: ["fr", "other"],
     pattern: /(?<=\p{L}) +(?=[?!:;](?:\s|$))/gu,
     fix: () => "",
   },
@@ -102,14 +110,15 @@ const PUNCTUATION_HABITS: readonly PunctuationHabit[] = [
     label: "Curly quotes (“ ” ’)",
     why: "They show the device or app you typed on.",
     fixLabel: "Use straight quotes",
-    pattern: /[“”‘’]/g,
-    fix: (_text, match) => (match.text === "“" || match.text === "”" ? '"' : "'"),
+    pattern: /[“”„‘’‚]/g,
+    fix: (_text, match) => (/[“”„]/.test(match.text) ? '"' : "'"),
   },
   {
     key: "punctuation:lowercase-i",
     label: "A lowercase “i” for “I”",
     why: "A casual habit that carries from post to post.",
     fixLabel: "Capitalise “I”",
+    onlyIn: ["en"],
     pattern:
       /(?<![\p{L}\p{N}'’.(-])(?!i\.(?:e\b|\s*\p{Ll}))i(?=(?:'|’)(?:m|ve|ll|d)\b|\s|[,.!?;:]|$)/gu,
     fix: () => "I",
@@ -119,7 +128,8 @@ const PUNCTUATION_HABITS: readonly PunctuationHabit[] = [
     label: "Sentences that start in lowercase",
     why: "An all-lowercase style is easy to spot across posts.",
     fixLabel: "Capitalise sentence starts",
-    pattern: /(?<![^\s"“(])[a-z](?=[a-z']*\b)/g,
+    usualIn: ["other"],
+    pattern: /(?<![^\s"“(¿¡])\p{Ll}(?=[\p{Ll}']*(?![\p{L}\p{N}_]))/gu,
     fix: (text, match) => {
       if (!startsSentence(text, match.start)) {
         return undefined;
@@ -143,6 +153,7 @@ const PUNCTUATION_HABITS: readonly PunctuationHabit[] = [
     label: "Words in capitals for emphasis",
     why: "How you stress words is part of your voice.",
     fixLabel: "Lowercase them",
+    onlyIn: ["en"],
     pattern: /(?<![\p{L}\p{N}_'’-])[A-Z]{3,}(?:['’][A-Z]{1,2})?(?![\p{L}\p{N}_-])/gu,
     fix: (text, match) => {
       // Only words people shout: any other word in capitals may be an acronym (OSHA, HIPAA).
@@ -179,13 +190,17 @@ const PUNCTUATION_HABITS: readonly PunctuationHabit[] = [
     why: "A rare habit that stands out.",
     fixLabel: "Remove the tildes",
     pattern: /(?<=[^\s~])~(?=\s|$)|(?<=\s|^)~(?=\d)/g,
-    fix: (text, match) => (/\d/.test(text.charAt(match.end)) ? "about " : ""),
+    fix: (text, match, language) => {
+      if (!/\d/.test(text.charAt(match.end))) return "";
+      return language === "en" ? "about " : undefined;
+    },
   },
   {
     key: "punctuation:ampersand",
     label: "“&” for “and”",
     why: "A small habit that carries from post to post.",
     fixLabel: "Write “and”",
+    onlyIn: ["en"],
     pattern: /(?<=\p{L}) & (?=\p{L})/gu,
     fix: (text, match) =>
       // Two names joined by "&" are a name ("Johnson & Johnson").
@@ -217,12 +232,15 @@ const STRESSED_WORDS: ReadonlySet<string> = new Set(
 );
 
 /** Every punctuation tell in a draft. */
-export function checkPunctuation(text: string): FoundTell[] {
+export function checkPunctuation(text: string, language: Language = "en"): FoundTell[] {
   const tells: FoundTell[] = [];
   for (const habit of PUNCTUATION_HABITS) {
+    if (habit.usualIn?.includes(language) || !(habit.onlyIn?.includes(language) ?? true)) {
+      continue;
+    }
     const edits: TextEdit[] = [];
     for (const match of findAll(text, habit.pattern)) {
-      const replacement = habit.fix(text, match);
+      const replacement = habit.fix(text, match, language);
       if (replacement !== undefined) {
         edits.push({ start: match.start, end: match.end, replacement });
       }

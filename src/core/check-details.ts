@@ -6,6 +6,9 @@
  */
 
 import { findWorkplaces } from "./check-workplaces.ts";
+import { isCommonElsewhere, type Language } from "./languages/language.ts";
+import { isReworded, localDetails } from "./languages/local-details.ts";
+import { packOf } from "./languages/packs.ts";
 import { findChanges } from "./stand-in/rewrite.ts";
 import type { Change, DetailCategory } from "./stand-in/types.ts";
 import { justBefore } from "./text-edits.ts";
@@ -66,7 +69,8 @@ function isNoWorkplace(text: string, change: Change): boolean {
 }
 
 /** One tell per detail, each with the change Stand-In would make, then those only a phrase tells. */
-export function checkDetails(text: string): FoundTell[] {
+export function checkDetails(text: string, language: Language = "en"): FoundTell[] {
+  if (language !== "en") return checkDetailsElsewhere(text, language);
   const changes = findChanges(text).filter((change) => !isNoWorkplace(text, change));
   const taken = changes.map((change) => ({
     start: change.startIndex,
@@ -107,6 +111,45 @@ export function checkDetails(text: string): FoundTell[] {
       };
     }),
   ];
+}
+
+/** The tells for details in a draft that isn't in English. */
+function checkDetailsElsewhere(text: string, language: Language): FoundTell[] {
+  const changes = findChanges(text).filter(
+    ({ category, original }) =>
+      category !== "name" || !isCommonElsewhere(original.split(" ")[0] ?? ""),
+  );
+  const pack = packOf(language);
+  if (language === "other" || !pack) {
+    // The changes worded in English ("a hospital") would stand out more than what they hide.
+    return changes.map((change) => {
+      const tell = tellOf(text, change);
+      const isWorded = /^(?:place|employer|school|date|year)$/.test(change.category);
+      return isWorded ? { ...tell, edits: [], fixLabel: "" } : tell;
+    });
+  }
+  const local = localDetails(text, changes, language, pack.details);
+  const isLocal = (change: Change): boolean =>
+    local.some(({ ranges }) =>
+      ranges.some((range) => change.startIndex < range.end && range.start < change.endIndex),
+    );
+  const kept = changes.filter((change) => !isReworded(change, pack.details) && !isLocal(change));
+  return [
+    ...local.map(({ category, name, ranges, edits }): FoundTell => {
+      const first = edits[0]?.replacement;
+      return {
+        key: `detail:${category}:${name.toLowerCase()}`,
+        group: "details",
+        label: `${DETAIL_LABELS[category]}: “${name}”`,
+        why: WHY_DETAILS_TELL,
+        ranges,
+        edits,
+        fixLabel: first ? `Change to “${first}”` : "",
+        weight: 3,
+      };
+    }),
+    ...kept.map((change) => tellOf(text, change)),
+  ].sort((first, second) => (first.ranges[0]?.start ?? 0) - (second.ranges[0]?.start ?? 0));
 }
 
 /** One detail's tell. */

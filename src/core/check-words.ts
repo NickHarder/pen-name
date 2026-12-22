@@ -14,7 +14,7 @@ import {
 import type { FoundTell, TellGroup, TextEdit, TextRange } from "./types.ts";
 
 /** Where one match of a phrase stands, for the entries whose meaning depends on it. */
-interface Place {
+export interface Place {
   /** The words as written. */
   readonly written: string;
   /** The text just before. */
@@ -29,10 +29,10 @@ interface Place {
   readonly afterComma: boolean;
 }
 
-/** One word habit. `replacement` undefined leaves it to the writer; "" removes it. */
-interface WordHabit {
+/** One word habit. A `replacement` of undefined leaves it to the writer; "" removes it. */
+export interface WordHabit {
   readonly phrase: string;
-  readonly replacement: string | undefined | ((place: Place) => string);
+  readonly replacement: string | undefined | ((place: Place) => string | undefined);
   /** For regional words, where it is from. */
   readonly region?: string;
   /** Whether the words are the habit here, and not said for their plain meaning. */
@@ -489,8 +489,15 @@ function withPatterns(habits: readonly WordHabit[]) {
     .map((habit) => ({ habit, pattern: phrasePattern(habit.phrase) }));
 }
 
+/** Joining words before a clause, in English. */
+const JOINERS = /\b(?:but|and|so|because|though|although|well|yeah)\s+$/i;
+
+/** Joining words before a clause, in the other languages Pen Name knows. */
+const JOINERS_ELSEWHERE =
+  /(?<!\p{L})(?:pero|porque|y|pues|mais|parce que|et|car|donc|aber|weil|und|denn|mas|pois|e)\s+$/iu;
+
 /** Where a match stands in the text. */
-function placeOf(text: string, match: TextRange): Place {
+function placeOf(text: string, match: TextRange, joiners: RegExp): Place {
   const before = justBefore(text, match.start);
   const after = text.slice(match.end, match.end + 40);
   const opensSentence = startsSentence(text, match.start);
@@ -499,9 +506,7 @@ function placeOf(text: string, match: TextRange): Place {
     before,
     after,
     opensClause:
-      opensSentence ||
-      /(?:[,;:(—–]|\s-|\.{3}|…)\s*$/.test(before) ||
-      /\b(?:but|and|so|because|though|although|well|yeah)\s+$/i.test(before),
+      opensSentence || /(?:[,;:(—–]|\s-|\.{3}|…)\s*$/.test(before) || joiners.test(before),
     closesClause: /^\s*(?:$|\n|[,.!?;:)…—–]|-\s|\p{Extended_Pictographic}|(?:lol|haha)\b)/iu.test(
       after,
     ),
@@ -531,6 +536,7 @@ function checkHabits(
     habit: WordHabit,
     written: string,
   ) => Pick<FoundTell, "key" | "label" | "why" | "weight"> & { group: TellGroup },
+  joiners: RegExp,
 ): FoundTell[] {
   const tells: FoundTell[] = [];
   const taken: TextRange[] = [];
@@ -539,7 +545,7 @@ function checkHabits(
       if (taken.some((range) => match.start < range.end && range.start < match.end)) {
         return [];
       }
-      const place = placeOf(text, match);
+      const place = placeOf(text, match, joiners);
       // A lone "r" or "u" is often a list letter or a variable; only count it between words.
       if (
         habit.phrase.length === 1 &&
@@ -561,23 +567,42 @@ function checkHabits(
         : kept.map(({ place }) =>
             typeof replacement === "string" ? replacement : replacement(place),
           );
-    const written = replacements.find((each) => each !== "");
+    const written = replacements.find((each) => each);
     tells.push({
       ...describe(habit, first.match.text),
       ranges: kept.map(({ match }) => ({ start: match.start, end: match.end })),
-      edits: replacements.map((each, index) => {
+      edits: replacements.flatMap((each, index) => {
         const { match, place } = kept[index] ?? first;
-        return fixAt(text, match, place, each);
+        return each === undefined ? [] : [fixAt(text, match, place, each)];
       }),
-      fixLabel: written ? `Write “${written}”` : "Take it out",
+      fixLabel: written ? `Write “${written}”` : replacements.includes("") ? "Take it out" : "",
     });
   }
   return tells;
 }
 
+/** A pack's lists with their patterns, built when a text in that language first comes. */
+const patternsOf = new Map<readonly WordHabit[], ReturnType<typeof withPatterns>>();
+
+/** Match English's list, or the other language's own. */
+function checkListOf(
+  text: string,
+  english: ReturnType<typeof withPatterns>,
+  elsewhere: readonly WordHabit[] | undefined,
+  describe: Parameters<typeof checkHabits>[2],
+): FoundTell[] {
+  if (!elsewhere) return checkHabits(text, english, describe, JOINERS);
+  let patterns = patternsOf.get(elsewhere);
+  if (!patterns) {
+    patterns = withPatterns(elsewhere);
+    patternsOf.set(elsewhere, patterns);
+  }
+  return checkHabits(text, patterns, describe, JOINERS_ELSEWHERE);
+}
+
 /** Pet phrases and filler. */
-export function checkPetPhrases(text: string): FoundTell[] {
-  return checkHabits(text, PET_PHRASES, (habit, written) => ({
+export function checkPetPhrases(text: string, elsewhere?: readonly WordHabit[]): FoundTell[] {
+  return checkListOf(text, PET_PHRASES, elsewhere, (habit, written) => ({
     key: `phrase:${habit.phrase.toLowerCase()}`,
     group: "phrases",
     label: `“${written}”`,
@@ -587,8 +612,8 @@ export function checkPetPhrases(text: string): FoundTell[] {
 }
 
 /** Internet shorthand. */
-export function checkShorthand(text: string): FoundTell[] {
-  return checkHabits(text, SHORTHAND, (habit, written) => ({
+export function checkShorthand(text: string, elsewhere?: readonly WordHabit[]): FoundTell[] {
+  return checkListOf(text, SHORTHAND, elsewhere, (habit, written) => ({
     key: `shorthand:${habit.phrase.toLowerCase()}`,
     group: "shorthand",
     label: `“${written}”`,
@@ -598,8 +623,8 @@ export function checkShorthand(text: string): FoundTell[] {
 }
 
 /** Words from one region. */
-export function checkRegionalWords(text: string): FoundTell[] {
-  return checkHabits(text, REGIONAL_WORDS, (habit, written) => ({
+export function checkRegionalWords(text: string, elsewhere?: readonly WordHabit[]): FoundTell[] {
+  return checkListOf(text, REGIONAL_WORDS, elsewhere, (habit, written) => ({
     key: `regional:${habit.phrase.toLowerCase()}`,
     group: "regional",
     label: `“${written}”, heard mostly in ${habit.region ?? "one region"}`,
@@ -609,7 +634,7 @@ export function checkRegionalWords(text: string): FoundTell[] {
 }
 
 /** Emoji, emoticons and laughter. */
-export function checkEmojiAndLaughter(text: string): FoundTell[] {
+export function checkEmojiAndLaughter(text: string, laughterElsewhere?: RegExp): FoundTell[] {
   const tells: FoundTell[] = [];
   const emoji = findAll(text, EMOJI_PATTERN).filter((match) => !/^[©®™‼⁉]$/.test(match.text));
   if (emoji.length > 0) {
@@ -625,7 +650,12 @@ export function checkEmojiAndLaughter(text: string): FoundTell[] {
       weight: 1,
     });
   }
-  const laughter = findAll(text, LAUGHTER_PATTERN);
+  const laughter = [LAUGHTER_PATTERN, ...(laughterElsewhere ? [laughterElsewhere] : [])]
+    .flatMap((pattern) => findAll(text, pattern))
+    .filter(
+      (match, index, all) =>
+        !all.slice(0, index).some((other) => match.start < other.end && other.start < match.end),
+    );
   if (laughter.length > 0) {
     const kinds = [...new Set(laughter.map((match) => match.text.toLowerCase()))].slice(0, 3);
     tells.push({

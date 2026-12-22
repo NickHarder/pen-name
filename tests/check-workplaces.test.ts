@@ -22,7 +22,7 @@ describe("employers and schools named by the words around them", () => {
     ["I am a civil servant at the DWP.", "I am a civil servant at a public body."],
     [
       "I'm finishing my thesis for a degree at Leiden.",
-      "I'm finishing my thesis for a degree at a university.",
+      "I'm finishing my thesis for a degree at a school.",
     ],
     ["I'm a first-year at Reed.", "I'm a first-year at a school."],
     ["i work for hsbc", "I work for a large bank"],

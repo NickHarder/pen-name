@@ -6,9 +6,9 @@
  */
 import { KNOWN_EMPLOYERS } from "../data/employers.ts";
 import { KNOWN_SCHOOLS } from "../data/institutions.ts";
-import { isPlainFirstName } from "./stand-in/detect-names.ts";
 import { isNotedCity, regionAndCountryNames } from "./stand-in/detect-places.ts";
-import { escapeForPattern } from "./text-edits.ts";
+import { isPlainFirstName } from "./stand-in/first-names.ts";
+import { escapeForPattern, inAnyCase } from "./text-edits.ts";
 import type { TextRange } from "./types.ts";
 
 /** An employer or a school found by its phrase. */
@@ -63,12 +63,7 @@ interface Phrase {
 
 /** A phrase's pattern: the words before in any case, the name in capitals as written. */
 function phrase(before: string, name: string, after = ""): RegExp {
-  // A pattern can't turn case off for a part of itself, so the words before spell out both.
-  const anyCase = before.replace(
-    /(\\[pP]\{\w+\}|\\.|\(\?[:=!<][=!]?|\{[\d,]+\})|([a-z])/g,
-    (all, kept, letter) => (kept ? all : `[${letter}${(letter as string).toUpperCase()}]`),
-  );
-  return new RegExp(`(?<![\\p{L}\\p{N}])${anyCase}(?<name>${name})${after}`, "gu");
+  return new RegExp(`(?<![\\p{L}\\p{N}])${inAnyCase(before)}(?<name>${name})${after}`, "gu");
 }
 
 /** "at", "for", "with" or "in", and the "the" that may follow. */

@@ -70,7 +70,8 @@ export function justBefore(text: string, index: number): string {
 
 /** Whether an index starts a sentence: the text's start, or after ". ", "! ", "? " or a line break. */
 export function startsSentence(text: string, index: number): boolean {
-  const before = justBefore(text, index);
+  // Spanish opens a question with "¿", before the first word.
+  const before = justBefore(text, index).replace(/[¿¡]+$/, "");
   const written = before.trimEnd();
   const gap = before.slice(written.length);
   if (written === "" || gap.includes("\n")) {
@@ -147,7 +148,7 @@ function joinAtSeam(left: string, right: string, isEnd: boolean): string {
 
 /** Text with its first letter in capitals. */
 function capitalised(text: string): string {
-  return text.charAt(0).toUpperCase() + text.slice(1);
+  return text.replace(/^[¿¡]*\p{Ll}/u, (start) => start.toUpperCase());
 }
 
 /**
@@ -190,6 +191,18 @@ export function applyEdits(text: string, edits: readonly TextEdit[]): string {
   }
   add(text.slice(copiedUpTo), true);
   return result;
+}
+
+/**
+ * A pattern's source with every lowercase letter in either case. For a pattern that also asks for a
+ * capital (`\p{Lu}`), which the `i` flag would take the meaning from.
+ */
+export function inAnyCase(source: string): string {
+  return source.replace(
+    /(\\[pP]\{\w+\}|\\.|\(\?[:=!<][=!]?|\[[^\]]*\]|\{[\d,]+\})|(\p{Ll})/gu,
+    (all, kept, letter) =>
+      kept || letter === "ß" ? all : `[${letter}${(letter as string).toUpperCase()}]`,
+  );
 }
 
 /** The words of a text, lowercased, with where each is. */
