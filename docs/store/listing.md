@@ -58,6 +58,8 @@ reads or keeps:
 
 - **Personally identifiable information**: the names, addresses, contact details and ID numbers it
   looks for in the post being checked, and any in the usual writing the person pastes.
+- **Financial and payment information**: the card and bank account numbers it looks for in the post.
+- **Authentication information**: the secret keys it looks for in the post.
 - **Personal communications**: the box being checked can hold a message, and the usual writing can
   hold emails and messages.
 - **Website content**: the text of the box the person asks it to check.
