@@ -49,6 +49,9 @@ describe("words, brands and famous people read as details", () => {
     ["I live in Denver.", "A place: “Denver”"],
     ["I work at Costco.", "An employer: “Costco”"],
     ["I (18M) told her.", "An age: “18M”"],
+    ["I'm a teller at US Bank.", "An employer: “US Bank”"],
+    ["I'm a trainer at LA Fitness.", "An employer: “LA Fitness”"],
+    ["I got into University of Deusto.", "A school: “University of Deusto”"],
     ["I work with Infosys.", "An employer: “Infosys”"],
   ])("still finds one in “%s”", (text, ...labels) => {
     expect(detailsIn(text)).toEqual(labels);

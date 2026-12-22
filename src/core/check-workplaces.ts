@@ -182,15 +182,17 @@ const NOT_A_NAME = new RegExp(
     "The This That These Those My Our His Her Their It We They You He She And But So Or If When Then Also Now Today Yesterday Tomorrow " +
     "Earth Internet Zoom Covid COVID AM PM OK ADHD PTSD Grade Year Level Season Episode Chapter Part Phase Step Gate Room Q1 Q2 Q3 Q4 " +
     "Life Government Congress Parliament Therapy Medicine Engineering Rehab Fantasy Football Soccer Basketball Baseball Hockey " +
-    "Islam Christianity Catholicism Judaism Hinduism Buddhism Mormonism Scientology Trump Biden Labour Democrats Republicans " +
-    "US USA UK EU UAE NYC LA DC ER ICU TV PC Mediterranean Peruvian Turkish Austrian Antichrist School College University Meeting Navy Army Marines " +
-    "CSV JSON XML PHP CSS HTML SQL API LSTM ChatGPT A.I Flutter Arduino Docker Kubernetes Linux Windows Android"
+    "Islam Christianity Catholicism Judaism Hinduism Buddhism Mormonism Scientology Trump Biden Labour Democrats Republicans"
   )
     .split(" ")
     .map(escapeForPattern)
     .join("|")})(?![\\p{L}\\d'’&-])`,
   "u",
 );
+
+/** Words that name neither alone, though a longer name may start so ("US Bank", "LA Fitness"). */
+const NOT_A_NAME_ALONE =
+  /^(?:US|USA|UK|EU|UAE|NYC|LA|DC|ER|ICU|TV|PC|Mediterranean|Peruvian|Turkish|Austrian|School|College|University|Meeting|CSV|JSON|XML|PHP|CSS|HTML|API|LSTM|ChatGPT|Flutter|Arduino|Docker|Kubernetes|Linux|Windows|Android)$/;
 
 /** Sites people quit as readers far more often than as staff. */
 const SITES =
@@ -297,7 +299,7 @@ function schoolReplacement(name: string): string {
 /** Whether a name found by a phrase can be an employer or a school at all. */
 function canBeAName(name: string, after: string, isSure: boolean, isAt: boolean): boolean {
   const [first = "", ...rest] = name.split(" ");
-  if (NOT_A_NAME.test(name) || first.length < 2) return false;
+  if (NOT_A_NAME.test(name) || NOT_A_NAME_ALONE.test(name) || first.length < 2) return false;
   // "a job in the Netherlands": no country employs one.
   if (regionAndCountryNames().has(name.toLowerCase())) return false;
   // "work with Sarah", "I work for Tom Baker".
