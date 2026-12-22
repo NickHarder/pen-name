@@ -104,6 +104,13 @@ describe("punctuation", () => {
     expect(fixed("I think… maybe", checkPunctuation("I think… maybe"))).toBe("I think, maybe");
   });
 
+  it("takes an ellipsis out before a closing bracket", () => {
+    const text = "We sold kit (tennis, swimming, etc...) and more (or so I thought…).";
+    expect(fixed(text, checkPunctuation(text))).toBe(
+      "We sold kit (tennis, swimming, etc.) and more (or so I thought).",
+    );
+  });
+
   it("turns a dash into a comma but leaves a range", () => {
     const text = "It was late -- very late. Pages 3–4 and 1990—2000.";
     expect(fixed(text, checkPunctuation(text))).toBe(

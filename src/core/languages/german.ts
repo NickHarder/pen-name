@@ -55,14 +55,12 @@ export const GERMAN: LanguagePack = {
         iwo: "irgendwo",
         eig: "eigentlich",
         eigtl: "eigentlich",
-        nix: "nichts",
         nen: "einen",
         nem: "einem",
         ner: "einer",
         hab: "habe",
         gibts: "gibt es",
         gehts: "geht es",
-        wars: "war es",
         isses: "ist es",
         bissl: "bisschen",
         bisserl: "bisschen",
@@ -74,7 +72,6 @@ export const GERMAN: LanguagePack = {
         jzt: "jetzt",
         nich: "nicht",
         nichma: "nicht mal",
-        grad: "gerade",
         u: "und",
         od: "oder",
         aufm: "auf dem",
@@ -90,6 +87,12 @@ export const GERMAN: LanguagePack = {
         omg: "",
       },
       inLowercase,
+    ),
+    ...habits(
+      { grad: "gerade", wars: "war es", nix: "nichts" },
+      ({ written, before, after }) =>
+        // "180 Grad", "Star Wars", "max_grad": a measure, a title, code.
+        written === written.toLowerCase() && !/[\d_]\s*$/.test(before) && !after.startsWith("_"),
     ),
     ...habits({ mMn: "meiner Meinung nach" }),
     ...habits({ zb: "zum Beispiel" }),
@@ -218,9 +221,9 @@ export const GERMAN: LanguagePack = {
       /(?<![\d,.])(?:\+49|0)[ -]?1[5-7]\d[ /-]?\d{3,4}[ -]?\d{3,5}(?!\d)|(?<![\d,.])0\d{2,4}[ ]?[/-][ ]?\d{4,8}(?!\d)/gu,
     titles: cue("(?:frau|herr|herrn|dr\\.) "),
     dates:
-      /(?:(?:am|zum|vom|den|der|dem) )?(?:[12]\d|3[01]|0?[1-9])\. ?(?<month>Januar|Jänner|Februar|März|April|Mai|Juni|Juli|August|September|Oktober|November|Dezember)(?: (?:19|20)\d\d)?/giu,
+      /(?:(?:am|zum|vom|den|der|dem) )?(?:[12]\d|3[01]|0?[1-9])\. ?(?<month>Januar|Jänner|Februar|März|April|Mai|Juni|Juli|August|September|Oktober|November|Dezember)(?!\p{L})(?: (?:19|20)\d\d)?/giu,
     inMonth: "im",
     noNames:
-      /^(?:Will|Mark|Rose|Wolf|Ernst|Franken|April|August|Sonne|Kann|Hat|Wer|Mai|Linde|Perle|Stern|Sterne|Engel|Christ|Heil|Held|Horn|Kern|Star|Dank|Ist|Man|Die|Den|Das|Was|Mir|Falls|An|In|Bin|Art|Tag|Rat|Sage|Chance|Pate|Ehe|Hand|Land|Ende|Karte|Eis|Bar|Der|Von|Mal|Des|Morgen|Ab|Gar|Davon|Mag|Gib|Hört|Hörst|Hörten|Tod|Anders|Eben|Worden|Rufe|Mord|Darin|Holt|Bord|Wald|Al|Prinz|Gäbe|Regen|El|Kaiser|Gabe|Reine|Mädel|Wilden|Juli|Dünn|Täte|Di|Dar|Löwe|Wei|Si|Del|Boote|Mathe|Roman|Borg|Les)(?![\p{L}])/u,
+      /^(?:Will|Mark|Rose|Wolf|Ernst|Franken|April|August|Sonne|Kann|Hat|Wer|Mai|Linde|Perle|Stern|Sterne|Engel|Christ|Heil|Held|Horn|Kern|Star|Dank|Ist|Man|Die|Den|Das|Was|Mir|Falls|An|In|Bin|Art|Tag|Rat|Sage|Chance|Pate|Ehe|Hand|Land|Ende|Karte|Eis|Bar|Der|Von|Mal|Des|Morgen|Ab|Gar|Davon|Mag|Gib|Hört|Hörst|Hörten|Tod|Anders|Eben|Worden|Rufe|Mord|Darin|Holt|Bord|Wald|Al|Prinz|Gäbe|Regen|El|Kaiser|Gabe|Reine|Mädel|Wilden|Juli|Dünn|Täte|Di|Dar|Löwe|Wei|Si|Del|Boote|Mathe|Roman|Borg|Les|Kiel|Mac|Computer|Boden|Fan|Däne|Dänen|Bob der|Free|Open)(?![\p{L}])/u,
   },
 };

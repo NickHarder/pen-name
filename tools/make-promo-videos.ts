@@ -7,7 +7,7 @@
  * - `promo-trailer.mp4`: 30 seconds, 1920x1080, with music (`tools/promo-music.ts`, in D major),
  *   for the listing's YouTube video: a post about to go up without a name, each habit that could
  *   give its writer away lit one by one ("Your writing still signs it."); the subtract, which cuts the post in two and brings in the
- *   fixed one ("Say it. Don't sign it."); the panel naming two tells; the comparison with the usual writing; where it works; the end card.
+ *   fixed one ("Say it. Don't sign it."); three findings of the panel, one at a time; the comparison with the usual writing; where it works; the end card.
  * - `promo-video.mp4`: 15 seconds, 1280x720, with music, for X and LinkedIn: the tells, the
  *   subtract, the end card.
  * - `promo-short.mp4`: the same 15 seconds upright, 1080x1920, for Shorts, Reels and TikTok.
@@ -232,15 +232,19 @@ function closeUpTop(picture: Buffer): number {
   return Math.max(40, Math.round((stageSize.height - height) / 2));
 }
 
-/** How wide the two findings stand in the hold scene: their words over twice their size. */
-const HOLD_WIDTH = 700;
-
-/** What fixes do, in turn, under the close-up in the hold scene. */
-const HOLD_LINES = [
-  "\u201cI reckon\u201d becomes \u201cI think\u201d.",
-  "Realise becomes realize.",
-  "\u201cCheers, J\u201d goes.",
+/** The findings of the hold scene, one at a time and large, and when each comes, in seconds. */
+const HOLD_FINDINGS = [
+  { picture: shots.phraseFinding, at: 0.2 },
+  { picture: shots.spellingFinding, at: 1.9 },
+  { picture: shots.signOffFinding, at: 3.6 },
 ];
+const HOLD_WIDTH = 940;
+
+/** Where a finding's top goes, to stand in the middle of the stage under the caption. */
+function holdTop(picture: Buffer): number {
+  const height = (picture.readUInt32BE(20) / 2) * (HOLD_WIDTH / cssWidthOf(picture));
+  return Math.round(150 + (stageSize.height - 150 - 40 - height) / 2);
+}
 
 /** The stage for a layout: every scene, the corner icon. */
 function stageHtmlOf(layout: Layout, upright: boolean): string {
@@ -274,10 +278,7 @@ function stageHtmlOf(layout: Layout, upright: boolean): string {
       ? ""
       : `<div class="scene" id="hold">
     ${caption("hold-caption", "A fix for every tell.")}
-    <img class="at window pop" id="hold-panel" src="${dataAddressOf(shots.twoFindings, "image/png")}" style="left:${(stageSize.width - HOLD_WIDTH) / 2}px;top:160px;width:${HOLD_WIDTH}px" alt="">
-    <div class="at centered sub" style="top:632px;padding:0">
-      ${HOLD_LINES.map((line, lineIndex) => `<span class="pop" id="hold-line-${lineIndex}" style="display:inline-block;margin:0 14px">${line}</span>`).join("")}
-    </div>
+    ${HOLD_FINDINGS.map(({ picture }, index) => `<img class="at window pop" id="hold-finding-${index}" src="${dataAddressOf(picture, "image/png")}" style="left:${(stageSize.width - HOLD_WIDTH) / 2}px;top:${holdTop(picture)}px;width:${HOLD_WIDTH}px;border-radius:27px" alt="">`).join("")}
   </div>`
   }
 
@@ -349,9 +350,19 @@ function animationsOf(cut: Cut): StageAnimation[] {
     }
     if (sceneName === "hold") {
       animations.push(shownOnCut("#hold-caption", startSeconds));
-      animations.push(poppedIn("#hold-panel", at(0.4), "translateY(60px) scale(.94)"));
-      HOLD_LINES.forEach((_line, lineIndex) => {
-        animations.push(poppedIn(`#hold-line-${lineIndex}`, at(1.3 + lineIndex * 0.8)));
+      HOLD_FINDINGS.forEach((finding, index) => {
+        const next = HOLD_FINDINGS[index + 1];
+        const arrival = poppedIn(`#hold-finding-${index}`, at(finding.at));
+        animations.push({
+          ...arrival,
+          keyframes: next
+            ? [
+                ...arrival.keyframes,
+                { at: at(next.at) - 0.001, opacity: 1, transform: "none" },
+                { at: at(next.at), opacity: 0, transform: "none" },
+              ]
+            : arrival.keyframes,
+        });
       });
     }
     if (sceneName === "swap") {

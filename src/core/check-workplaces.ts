@@ -190,6 +190,10 @@ const NOT_A_NAME = new RegExp(
   "u",
 );
 
+/** Words that name neither alone, though a longer name may start so ("US Bank", "LA Fitness"). */
+const NOT_A_NAME_ALONE =
+  /^(?:US|USA|UK|EU|UAE|NYC|LA|DC|ER|ICU|TV|PC|Mediterranean|Peruvian|Turkish|Austrian|School|College|University|Meeting|CSV|JSON|XML|PHP|CSS|HTML|API|LSTM|ChatGPT|Flutter|Arduino|Docker|Kubernetes|Linux|Windows|Android)$/;
+
 /** Sites people quit as readers far more often than as staff. */
 const SITES =
   /^(?:Facebook|Instagram|Twitter|TikTok|Reddit|Snapchat|LinkedIn|Discord|WhatsApp|Netflix|Spotify|Uber|Amazon|Google|Tinder|Hinge|Bumble)$/;
@@ -295,11 +299,13 @@ function schoolReplacement(name: string): string {
 /** Whether a name found by a phrase can be an employer or a school at all. */
 function canBeAName(name: string, after: string, isSure: boolean, isAt: boolean): boolean {
   const [first = "", ...rest] = name.split(" ");
-  if (NOT_A_NAME.test(name) || first.length < 2) return false;
+  if (NOT_A_NAME.test(name) || NOT_A_NAME_ALONE.test(name) || first.length < 2) return false;
+  // "a job in the Netherlands": no country employs one.
+  if (regionAndCountryNames().has(name.toLowerCase())) return false;
   // "work with Sarah", "I work for Tom Baker".
   if (!isSure && isPlainFirstName(first) && rest.length <= 1 && !/['’]s$/.test(name)) return false;
   // "I left Texas for a job", "interviewing with London": a place, unless one works "at" it.
-  if (!isAt && (isNotedCity(name) || regionAndCountryNames().has(name.toLowerCase()))) return false;
+  if (!isAt && isNotedCity(name)) return false;
   // "NASA-level precision", "the English department".
   return !/-(?:level|style|like|grade)$/.test(name) && !/^(?:-\p{L}| department\b)/u.test(after);
 }
@@ -370,6 +376,9 @@ export interface TakenDetail extends TextRange {
 /** Last words only a business or a public body has. */
 const BUSINESS_NAME =
   / (?:Council|Service|Services|Plumbing|Electric|Electrical|Roofing|Construction|Landscaping|Logistics|Motors|Foods|Farms|Bakery|Brewing|Brewery|Cafe|Café|Coffee|Restaurant|Grill|Diner|Pharmacy|Salon|Realty|Insurance|Consulting|Solutions|Systems|Technologies|Industries|Partners|Associates|Holdings|Group|Inc|LLC|LLP|Ltd|Co|GmbH|Hospital|Clinic|Hotel|Inn|Department)$/;
+
+/** "Work with", which leads to tools, people and materials. */
+const WORKS_WITH = /\bwork(?:s|ed|ing)?\b.* with(?: the)? $/i;
 
 /** What a phrase ends with when a company or a school follows, and never a person or a town. */
 const SURE_CUE = /(?:\b(?:at|from|called|named|is|attend\w*)(?: the)?|[,(]) ?$/i;
@@ -466,6 +475,14 @@ export function findWorkplaces(
       )
         continue;
       const isSchool = SCHOOL_NAME.test(name);
+      // "works with Stable Diffusion": tools, far more often than an employer.
+      if (
+        WORKS_WITH.test(match[0].slice(0, match[0].length - name.length)) &&
+        !BUSINESS_NAME.test(name) &&
+        !LOWERCASE_KINDS.has(name.toLowerCase())
+      ) {
+        continue;
+      }
       if (category === "school" && !isSchool) {
         // "a junior at Google" is a job; "goes to Paris" and "I'm at Heathrow" are neither.
         const saysSchool =

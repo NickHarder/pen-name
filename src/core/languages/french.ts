@@ -134,6 +134,12 @@ export const FRENCH: LanguagePack = {
     },
   ],
   regional: [
+    // "division cellulaire" is of cells.
+    ...wordsFrom("Quebec", { cellulaire: "téléphone" }, ({ before }) =>
+      /(?:^|[^\p{L}])(?:un|le|mon|ton|son|ce|au|du|de|notre|votre|nouveau|vieux)\s+$/iu.test(
+        before,
+      ),
+    ),
     ...wordsFrom("Quebec", {
       tabarnak: "",
       tabarnac: "",
@@ -153,7 +159,6 @@ export const FRENCH: LanguagePack = {
       icitte: "ici",
       jaser: "discuter",
       courriel: "e-mail",
-      cellulaire: "téléphone",
       chum: "copain",
       cégep: "?",
       "mon char": "ma voiture",
@@ -240,9 +245,9 @@ export const FRENCH: LanguagePack = {
       "(?:frère|sœur|soeur|fils|fille|chef|cheffe|patron|patronne|ami|amie|copain|copine|mari|femme|cousin|cousine|oncle|tante|collègue|ex|voisin|voisine|s['’]appelle),? ",
     ),
     dates:
-      /(?:(?:le|du|au) )?(?:[12]\d|3[01]|0?[1-9]|1er) (?<month>janvier|février|mars|avril|mai|juin|juillet|août|septembre|octobre|novembre|décembre)(?: (?:19|20)\d\d)?/giu,
+      /(?:(?:le|du|au) )?(?:[12]\d|3[01]|0?[1-9]|1er) (?<month>janvier|février|mars|avril|mai|juin|juillet|août|septembre|octobre|novembre|décembre)(?!\p{L})(?: (?:19|20)\d\d)?/giu,
     inMonth: "en",
     noNames:
-      /^(?:Noël|Noel|Avril|Merci|Bonne|Marin|Franche|Sans|Prune|Mais|Est|Ma|Ce|Elle|De|Les|Des|Si|Aime|Mal|Mort|Maison|Pris|Vite|Ami|Bébé|Mari|Chérie|Dur|Amie|Ira|Dès|Avis|Celle|Roi|Chéri|Cher|Dix|Clair|Jolie|Joli|Aimé|Bord|Ciel|Lu|Travers|Monte|Âme|Reine|Chère|Ravi|Sergent|Mignon|Mignonne|Blanche|Ange|Maire|Al|Gare|Monté|Bel|Cris|Amitié|Fleur|Aube|Barbe|Nana|El)(?![\p{L}])/u,
+      /^(?:Art|Soleil|Japonais|Anglais|Français|Gris|Lorraine|Fait|Noël|Noel|Avril|Merci|Bonne|Marin|Franche|Sans|Prune|Mais|Est|Ma|Ce|Elle|De|Les|Des|Si|Aime|Mal|Mort|Maison|Pris|Vite|Ami|Bébé|Mari|Chérie|Dur|Amie|Ira|Dès|Avis|Celle|Roi|Chéri|Cher|Dix|Clair|Jolie|Joli|Aimé|Bord|Ciel|Lu|Travers|Monte|Âme|Reine|Chère|Ravi|Sergent|Mignon|Mignonne|Blanche|Ange|Maire|Al|Gare|Monté|Bel|Cris|Amitié|Fleur|Aube|Barbe|Nana|El)(?![\p{L}])/u,
   },
 };

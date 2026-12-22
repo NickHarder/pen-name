@@ -111,9 +111,14 @@ export const PORTUGUESE: LanguagePack = {
     ),
   ],
   regional: [
+    ...wordsFrom("Brazil", { celular: "telefone" }, ({ before }) =>
+      // "respiração celular" is of cells.
+      /(?:^|[^\p{L}])(?:o|um|meu|seu|teu|no|do|pelo|ao|de|novo|outro|este|esse|meus)\s+$/iu.test(
+        before,
+      ),
+    ),
     ...wordsFrom("Brazil", {
       ônibus: "?",
-      celular: "telefone",
       banheiro: "?",
       "a grana": "o dinheiro",
       grana: "?",
@@ -226,9 +231,9 @@ export const PORTUGUESE: LanguagePack = {
       "(?:irmão|irmã|filho|filha|chefe|amigo|amiga|namorado|namorada|marido|esposa|esposo|primo|prima|tio|tia|sogra|sogro|colega|ex|vizinho|vizinha|professor|professora|se chama),? ",
     ),
     dates:
-      /(?:(?:no|do|em|ao) )?(?:dia )?(?:[12]\d|3[01]|0?[1-9]|1[º°]) de (?<month>janeiro|fevereiro|março|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro)(?: de (?:19|20)\d\d)?/giu,
+      /(?:(?:no|do|em|ao) )?(?:dia )?(?:[12]\d|3[01]|0?[1-9]|1[º°]) de (?<month>janeiro|fevereiro|março|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro)(?!\p{L})(?: de (?:19|20)\d\d)?/giu,
     inMonth: "em",
     noNames:
-      /^(?:Sol|Abril|Linda|Salvador|Graça|Gloria|Glória|Rio|Cara|Mas|Era|Tá|Ela|De|Está|Nada|Esta|Mãe|Olá|Vida|Essa|Dela|Dar|Mal|Ali|Querida|Si|Durante|Terra|Nesta|Irmã|Bebé|Irá|Luz|Toma|Bonita|Terá|Nessa|Lei|Ora|Alma|Janela|Dê|Alta|Mala|Arte|Fará|Manda|Quinta|Mano|Mata|Abra|Domingo|Adora|Torre|Roma|Mora|Dom|Análise|Deva|Sal|Vivia|Flor|Rica|El)(?![\p{L}])/u,
+      /^(?:Monte|Daria|Nike|Bing|PIB|Web|Art|Van|Santos Dumont|Sol|Abril|Linda|Salvador|Graça|Gloria|Glória|Rio|Cara|Mas|Era|Tá|Ela|De|Está|Nada|Esta|Mãe|Olá|Vida|Essa|Dela|Dar|Mal|Ali|Querida|Si|Durante|Terra|Nesta|Irmã|Bebé|Irá|Luz|Toma|Bonita|Terá|Nessa|Lei|Ora|Alma|Janela|Dê|Alta|Mala|Arte|Fará|Manda|Quinta|Mano|Mata|Abra|Domingo|Adora|Torre|Roma|Mora|Dom|Análise|Deva|Sal|Vivia|Flor|Rica|El)(?![\p{L}])/u,
   },
 };

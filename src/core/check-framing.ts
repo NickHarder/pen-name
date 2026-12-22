@@ -53,7 +53,7 @@ export function checkGreetingsAndSignOffs(
     // The blank lines before the sign-off go with it.
     const start = text.slice(0, endStart + signOff.index).trimEnd().length;
     const range = { start, end: text.length };
-    const words = signOff[0].trim().replace(/\s*\n\s*/g, " / ");
+    const words = signOff[0].trim().replace(/\s*\n\s*(?:[-~—–]\s*)?/g, " ");
     tells.push({
       key: "greeting:sign-off",
       group: "greetings",

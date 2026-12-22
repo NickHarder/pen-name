@@ -16,6 +16,13 @@ describe("telling languages apart", () => {
     ["pt", "Tenho um problema com o meu senhorio e não sei o que fazer."],
     ["fr", "J'ai un problème avec mon propriétaire et je ne sais pas quoi faire."],
     ["de", "Ich habe ein Problem mit meinem Vermieter und weiß nicht, was ich tun soll."],
+    // A line or two is enough.
+    ["es", "Explícame cómo funciona un reactor nuclear"],
+    ["es", "Con cuantos jugadores se juega al futbol?"],
+    ["fr", "Un mégalodon aurait pu manger combien de vaches ?"],
+    ["de", "Welche Sprache kam zuerst, Plattdeutsch oder Hochdeutsch?"],
+    ["pt", "Liste todos os planetas do sistema solar."],
+    ["en", "José sent me a résumé and it was great."],
     ["other", "Mio marito non vuole parlare con me e non so cosa posso fare."],
     ["other", "Ik weet niet wat ik moet doen, mijn baas is niet aardig."],
     ["other", "Мой начальник не платит мне зарплату уже два месяца."],
@@ -107,6 +114,30 @@ describe("posts in the languages Pen Name knows", () => {
   });
 });
 
+describe("words that only look like tells", () => {
+  it.each([
+    "¿Cuántas máquinas hay? Son 18 máquinas y la variable x vale más que el resto.",
+    "Un train de 5,25 m avec 16 maillons, et la division cellulaire est expliquée après.",
+    "Ich drehe es um 180 Grad und schaue dann Star Wars mit den anderen.",
+    "A respiração celular é a parte de que eu mais gosto na aula.",
+    "O presente de Natal foi melhor do que a música de Van Gogh.",
+    "Quiero mejorar mi Francés y leer más sobre Pablo Neruda.",
+    "Comment voyager en Corée du Nord avec mon frère et mes amis ?",
+    "¿Qué opinas de Microsoft Office y de la Real Academia Española?",
+  ])("finds none in “%s”", (text) => {
+    expect(checkWriting(text).tells.map((tell) => tell.label)).toEqual([]);
+  });
+
+  it("still finds the same words where they are", () => {
+    const labels = (text: string) => checkWriting(text).tells.map((tell) => tell.label);
+    expect(labels("Je l'ai vu sur mon cellulaire et je ne sais pas quoi faire.")).toHaveLength(1);
+    expect(labels("Não sei onde está o meu celular e já é tarde.")).toHaveLength(1);
+    expect(labels("Ich bin grad so müde und weiß nicht, was ich tun soll.")).toHaveLength(1);
+    expect(labels("Lo hice x eso y no me gusta nada.")).toHaveLength(1);
+    expect(labels("La cita es el 16 de mayo y no sé si voy a ir.")).toHaveLength(1);
+  });
+});
+
 describe("how sentences are built", () => {
   it("finds the same word opening one sentence after another, and takes it out", () => {
     const check = checkWriting("So I asked him. So he left. So much for that. So now I am alone.");
@@ -124,8 +155,13 @@ describe("how sentences are built", () => {
   });
 
   it("points out a sentence that runs on, and no ordinary one", () => {
-    const long = `I went ${"and then I went ".repeat(14)}home.`;
+    const long = `I went ${"and then I went ".repeat(16)}home.`;
     expect(checkWriting(long).tells.map((tell) => tell.key)).toEqual(["sentences:long"]);
+    // One public post in five has a sentence of over fifty words: that tells nothing.
+    expect(checkWriting(`I went ${"and then I went ".repeat(12)}home.`).tells).toEqual([]);
+    // Each line of a list is a sentence of its own.
+    const list = `I need these:\n${"- some bread and milk\n".repeat(16)}`;
+    expect(checkWriting(list).tells).toEqual([]);
     expect(checkWriting("I went home. So I slept. I ate. He came.").tells).toEqual([]);
   });
 });
