@@ -23,10 +23,9 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { checkWriting, fixAll } from "../src/core/check-writing.ts";
-import type { TextRange } from "../src/core/types.ts";
+import { FIXED_POST, htmlOf, markedPostHtml, markStyle, TELL_RANGES } from "./demo-post.ts";
 import { beatSeconds, type MusicPlan, promoMusicWav } from "./promo-music.ts";
-import { DEMO_POST, takeShots } from "./promo-shots.ts";
+import { takeShots } from "./promo-shots.ts";
 import {
   cornerIconHtml,
   cornerIconShown,
@@ -177,64 +176,6 @@ function musicPlanOf(cut: Cut): MusicPlan {
   };
 }
 
-/** The post's tells as the extension finds them, the formats aside, overlaps merged. */
-const DEMO_CHECK = checkWriting(DEMO_POST);
-const TELL_RANGES: TextRange[] = (() => {
-  const ranges = DEMO_CHECK.tells
-    .filter((tell) => tell.group !== "formats")
-    .flatMap((tell) => tell.ranges)
-    .map((range) => {
-      // A range can take the spaces or line breaks beside a tell; light the words only.
-      const text = DEMO_POST.slice(range.start, range.end);
-      const leading = text.length - text.trimStart().length;
-      const trailing = text.length - text.trimEnd().length;
-      return { start: range.start + leading, end: range.end - trailing };
-    })
-    .filter((range) => range.end > range.start)
-    .sort((first, second) => first.start - second.start);
-  const merged: TextRange[] = [];
-  for (const range of ranges) {
-    const last = merged[merged.length - 1];
-    if (last && range.start <= last.end) {
-      merged[merged.length - 1] = { start: last.start, end: Math.max(last.end, range.end) };
-    } else {
-      merged.push(range);
-    }
-  }
-  return merged;
-})();
-
-/** The post as the extension's "Fix all" writes it. */
-const FIXED_POST = fixAll(DEMO_CHECK);
-
-/** Text made safe for HTML, line breaks kept. */
-function htmlOf(text: string): string {
-  return text
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/\n/g, "<br>");
-}
-
-/** The post with each tell marked, the marks carrying ring ids under a prefix. */
-function markedPostHtml(prefix: string): string {
-  let html = "";
-  let copiedUpTo = 0;
-  TELL_RANGES.forEach((range, rangeIndex) => {
-    html += htmlOf(DEMO_POST.slice(copiedUpTo, range.start));
-    // A mark spanning lines (the sign-off) is lit line by line.
-    const lines = DEMO_POST.slice(range.start, range.end).split("\n");
-    html += lines
-      .map(
-        (line) =>
-          `<span class="mark"><span class="mark-glow ring-${prefix}-${rangeIndex}"></span>${htmlOf(line)}</span>`,
-      )
-      .join("<br>");
-    copiedUpTo = range.end;
-  });
-  return html + htmlOf(DEMO_POST.slice(copiedUpTo));
-}
-
 const shots = await takeShots();
 
 /** Where things sit on a stage, wide or upright. */
@@ -247,6 +188,9 @@ interface Layout {
   readonly post: { top: number; margin: number; fontSize: number };
   /** Where the line under the post goes. */
   readonly subTop: number;
+  /** The fixed post, shorter and so set larger, and the line under it. */
+  readonly fixedPost: { top: number; margin: number; fontSize: number };
+  readonly fixedSubTop: number;
 }
 
 const WIDE_LAYOUT: Layout = {
@@ -256,6 +200,8 @@ const WIDE_LAYOUT: Layout = {
   captionSize: 58,
   post: { top: 166, margin: 160, fontSize: 24 },
   subTop: 622,
+  fixedPost: { top: 180, margin: 120, fontSize: 38 },
+  fixedSubTop: 570,
 };
 const UPRIGHT_LAYOUT: Layout = {
   width: uprightStageSize.width,
@@ -264,13 +210,16 @@ const UPRIGHT_LAYOUT: Layout = {
   captionSize: 52,
   post: { top: 400, margin: 36, fontSize: 27 },
   subTop: 990,
+  fixedPost: { top: 400, margin: 36, fontSize: 27 },
+  fixedSubTop: 990,
 };
 
 /** The post card before and after, as text on a card like the forum's box. */
 function postHtml(prefix: string, layout: Layout): string {
-  const style = `left:${layout.post.margin}px;top:${layout.post.top}px;width:${layout.width - layout.post.margin * 2}px;font-size:${layout.post.fontSize}px`;
-  return `<div class="at post" id="${prefix}-post" style="${style}"><div class="post-head">Create a post \u00b7 posting as throwaway_8812</div>${markedPostHtml(prefix)}</div>
-    <div class="at post" id="${prefix}-post-after" style="${style};opacity:0"><div class="post-head">Create a post \u00b7 posting as throwaway_8812</div>${htmlOf(FIXED_POST)}</div>`;
+  const styleOf = (post: Layout["post"]): string =>
+    `left:${post.margin}px;top:${post.top}px;width:${layout.width - post.margin * 2}px;font-size:${post.fontSize}px`;
+  return `<div class="at post" id="${prefix}-post" style="${styleOf(layout.post)}"><div class="post-head">Create a post \u00b7 posting as throwaway_8812</div>${markedPostHtml(prefix)}</div>
+    <div class="at post" id="${prefix}-post-after" style="${styleOf(layout.fixedPost)};opacity:0"><div class="post-head">Create a post \u00b7 posting as throwaway_8812</div>${htmlOf(FIXED_POST)}</div>`;
 }
 
 /** The close-up of the panel on the right of the wide stage, over twice its size on a page. */
@@ -283,10 +232,13 @@ function closeUpTop(picture: Buffer): number {
   return Math.max(40, Math.round((stageSize.height - height) / 2));
 }
 
-/** What fixes do, one line each, beside the close-up in the hold scene. */
+/** How wide the two findings stand in the hold scene: their words over twice their size. */
+const HOLD_WIDTH = 700;
+
+/** What fixes do, in turn, under the close-up in the hold scene. */
 const HOLD_LINES = [
   "\u201cI reckon\u201d becomes \u201cI think\u201d.",
-  "Colour becomes color.",
+  "Realise becomes realize.",
   "\u201cCheers, J\u201d goes.",
 ];
 
@@ -305,8 +257,8 @@ function stageHtmlOf(layout: Layout, upright: boolean): string {
   ${familyStageCss(layout.width, layout.height)}
   .post { background: #fff; border-radius: 20px; padding: 22px 30px 26px; font-family: system-ui, sans-serif; line-height: 1.5; color: #1c1f23; box-shadow: 0 24px 60px rgba(40, 36, 28, .22); isolation: isolate; }
   .post-head { font-size: 0.62em; font-weight: 600; color: #5a6b7d; margin-bottom: 10px; }
-  .mark { position: relative; display: inline-block; padding: 0 2px; line-height: 1.25; }
-  .mark-glow { position: absolute; inset: 0; z-index: -1; opacity: 0; background: rgba(134, 208, 219, .55); border-bottom: 4px solid ${ACCENT_COLOR}; border-radius: 5px; }
+  ${markStyle(ACCENT_COLOR)}
+  .mark-glow { opacity: 0; }
 </style></head><body>
   ${cornerIconHtml(BRAND)}
 
@@ -321,11 +273,11 @@ function stageHtmlOf(layout: Layout, upright: boolean): string {
     upright
       ? ""
       : `<div class="scene" id="hold">
-    <div class="at" style="left:80px;top:150px;width:${CLOSE_UP_LEFT - 110}px">
-      <div class="caption pop" id="hold-caption" style="padding:0">A fix for<br>every tell.</div>
-      ${HOLD_LINES.map((line, lineIndex) => `<div class="sub pop" id="hold-line-${lineIndex}" style="padding:0;margin-top:${lineIndex === 0 ? 40 : 12}px">${line}</div>`).join("")}
+    ${caption("hold-caption", "A fix for every tell.")}
+    <img class="at window pop" id="hold-panel" src="${dataAddressOf(shots.twoFindings, "image/png")}" style="left:${(stageSize.width - HOLD_WIDTH) / 2}px;top:160px;width:${HOLD_WIDTH}px" alt="">
+    <div class="at centered sub" style="top:632px;padding:0">
+      ${HOLD_LINES.map((line, lineIndex) => `<span class="pop" id="hold-line-${lineIndex}" style="display:inline-block;margin:0 14px">${line}</span>`).join("")}
     </div>
-    <img class="at window pop" id="hold-panel" src="${dataAddressOf(shots.findings, "image/png")}" style="left:${CLOSE_UP_LEFT}px;top:${closeUpTop(shots.findings)}px;width:${CLOSE_UP_WIDTH}px" alt="">
   </div>`
   }
 
@@ -333,7 +285,7 @@ function stageHtmlOf(layout: Layout, upright: boolean): string {
     ${postHtml("swap", layout)}
     ${subtractStrokeHtml("swap-stroke", BRAND, strokeBox)}
     ${caption("swap-caption", "Say it. Don\u2019t sign it.")}
-    <div class="at centered sub pop" id="swap-sub" style="top:${layout.subTop}px">Fix all turns habits and details into plain words.</div>
+    <div class="at centered sub pop" id="swap-sub" style="top:${layout.fixedSubTop}px">Fix all turns habits and details into plain words.</div>
   </div>
 
   ${
