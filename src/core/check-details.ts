@@ -6,6 +6,7 @@
  */
 import { findChanges } from "./stand-in/rewrite.ts";
 import type { DetailCategory } from "./stand-in/types.ts";
+import { justBefore } from "./text-edits.ts";
 import type { FoundTell } from "./types.ts";
 
 /** What each kind of detail is called in the panel. */
@@ -33,17 +34,34 @@ const DETAIL_LABELS: Readonly<Record<DetailCategory, string>> = {
   year: "A year",
 };
 
+/** Whether a name is the post's last line, alone or after a dash: its writer's signature. */
+function isSignature(text: string, start: number, end: number): boolean {
+  return /\n[ \t]*[-~—–]?[ \t]*$/.test(justBefore(text, start)) && /^[\s.]*$/.test(text.slice(end));
+}
+
 /** One tell per detail, each with the change Stand-In would make. */
 export function checkDetails(text: string): FoundTell[] {
   return findChanges(text).map((change) => {
-    const replacement = change.ladder[change.onLevel] ?? "";
+    // Signing with another name is still signing: a signature goes.
+    const signs =
+      change.category === "name" && isSignature(text, change.startIndex, change.endIndex);
+    const replacement = signs ? "" : (change.ladder[change.onLevel] ?? "");
     return {
       key: `detail:${change.category}:${change.original.toLowerCase()}`,
       group: "details",
       label: `${DETAIL_LABELS[change.category]}: “${change.original}”`,
       why: "Facts like this can name you outright, or narrow you down with others.",
       ranges: [{ start: change.startIndex, end: change.endIndex }],
-      edits: [{ start: change.startIndex, end: change.endIndex, replacement }],
+      edits: [
+        {
+          // The line break and the dash before a signature go with it.
+          start: signs
+            ? text.slice(0, change.startIndex).replace(/\s*[-~—–]?[ \t]*$/, "").length
+            : change.startIndex,
+          end: signs ? text.length : change.endIndex,
+          replacement,
+        },
+      ],
       fixLabel: replacement ? `Change to “${replacement}”` : "Take it out",
       weight: 3,
     };

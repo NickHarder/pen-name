@@ -4,6 +4,8 @@
  * other ways in, and the family's links. Where a page can't be checked, it offers the writing pad.
  */
 
+import { checkAndRememberAvailability } from "./plain-voice-model.ts";
+
 /** The hint shown where Chrome lets no extension run (its own pages, the Web Store). */
 const CANNOT_RUN_HINT = "Pen Name can’t run on this page. Use the writing pad instead.";
 
@@ -39,3 +41,5 @@ async function checkActiveTab(): Promise<void> {
 
 document.getElementById("check")?.addEventListener("click", () => void checkActiveTab());
 showShortcut().catch(() => undefined);
+// Chrome may have got its model since the last time; the panel offers the rewrite by this answer.
+checkAndRememberAvailability().catch(() => undefined);

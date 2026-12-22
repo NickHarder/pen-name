@@ -1,8 +1,8 @@
 /**
  * The pictures Pen Name's store images and promo videos are made of, taken from the real, built
  * extension in Chromium on the made-up forum `store/demo-forum.html` (no real site's name or look):
- * the forum with the panel open, the post before and after "Fix all", the panel alone, the panel
- * comparing a post with the usual writing, the popup and the welcome page. A person opens the
+ * the forum with the panel open, the post before and after "Fix all", two of the panel's groups
+ * close up (regional words, and phrases shared with the usual writing) and the popup. A person opens the
  * panel through `activeTab`; a script can't press the toolbar button, so the shots use a copy of
  * `dist/` given host access to the made-up forum and the same `executeScript` call.
  */
@@ -21,7 +21,7 @@ const FORUM_ADDRESS = "https://commons.example/submit";
 /** The post the pictures check. */
 export const DEMO_POST = `Hey all,
 
-So my manager at Deloitte in Ann Arbor... basically told me i'm getting put on a PIP. To be honest I realise it's partly my fault lol 😅 but they keep moving deadlines -- it's literally insane!! I reckon I'll quit in a fortnight. Is that dumb tbh ?
+So my manager in Ann Arbor basically told me i'm getting put on a PIP... To be honest I realise it's partly my fault lol 😅 but they keep moving deadlines -- it's literally insane!! I reckon I'll quit in a fortnight. Is that dumb tbh ?
 
 Cheers,
 - J`;
@@ -44,33 +44,32 @@ interface DomNode {
   shadowRoots?: DomNode[];
 }
 
-/** The panel's box on the page, found through its closed shadow root. */
-async function panelBox(
+/** The box of the panel's element with a class whose words match, through its closed shadow root. */
+async function panelPartBox(
   context: BrowserContext,
   page: Page,
+  className: string,
+  words = /./,
 ): Promise<{ x: number; y: number; width: number; height: number }> {
   const session = await context.newCDPSession(page);
   try {
     const { root } = (await session.send("DOM.getDocument", { depth: -1, pierce: true })) as {
       root: DomNode;
     };
-    let panel: DomNode | undefined;
+    let part: DomNode | undefined;
     const visit = (node: DomNode): void => {
-      const className = node.attributes?.[node.attributes.indexOf("class") + 1];
-      if (
-        node.nodeName === "DIV" &&
-        node.attributes?.includes("class") &&
-        className === "pen-name panel"
-      ) {
-        panel = node;
+      const attributes = node.attributes ?? [];
+      const classes = attributes[attributes.indexOf("class") + 1]?.split(" ") ?? [];
+      if (!part && attributes.includes("class") && classes.includes(className)) {
+        if (words.test(textOf(node))) part = node;
       }
       for (const child of [...(node.children ?? []), ...(node.shadowRoots ?? [])]) visit(child);
     };
     visit(root);
-    if (!panel) throw new Error("the panel isn't open");
-    const { model } = (await session.send("DOM.getBoxModel", {
-      backendNodeId: panel.backendNodeId,
-    })) as {
+    if (!part) throw new Error(`the panel has no .${className} with ${words}`);
+    const { backendNodeId } = part;
+    await session.send("DOM.scrollIntoViewIfNeeded", { backendNodeId });
+    const { model } = (await session.send("DOM.getBoxModel", { backendNodeId })) as {
       model: { border: number[] };
     };
     const [x1 = 0, y1 = 0, , , x3 = 0, y3 = 0] = model.border;
@@ -78,6 +77,20 @@ async function panelBox(
   } finally {
     await session.detach();
   }
+}
+
+/** A picture of one group of the panel's tells, with a little of the panel around it. */
+async function groupShot(context: BrowserContext, page: Page, words: RegExp): Promise<Buffer> {
+  const box = await panelPartBox(context, page, "group", words);
+  const margin = 10;
+  return page.screenshot({
+    clip: {
+      x: box.x - margin,
+      y: box.y - margin / 2,
+      width: box.width + margin * 2,
+      height: box.height + margin,
+    },
+  });
 }
 
 /** The text under a node. */
@@ -117,10 +130,11 @@ export interface Shots {
   readonly pageWithPanel: Buffer;
   readonly boxBefore: Buffer;
   readonly boxAfter: Buffer;
-  readonly panel: Buffer;
-  readonly panelWithUsualWriting: Buffer;
+  /** The panel's regional words: two tells, large enough to read. */
+  readonly findings: Buffer;
+  /** The panel's phrases that a post shares with the usual writing. */
+  readonly sharedFindings: Buffer;
   readonly popup: Buffer;
-  readonly welcome: Buffer;
 }
 
 /** Take the pictures from a copy of `dist/` given host access to the made-up forum. */
@@ -164,7 +178,7 @@ export async function takeShots(): Promise<Shots> {
         if (tab?.id === undefined) throw new Error("no forum tab");
         await chrome.scripting.executeScript({
           target: { tabId: tab.id },
-          files: ["content-script.js"],
+          files: ["checks.js", "content-script.js"],
         });
       }, FORUM_ADDRESS);
 
@@ -184,7 +198,7 @@ export async function takeShots(): Promise<Shots> {
     await openPanel();
     await page.waitForTimeout(500);
     const pageWithPanel = await page.screenshot();
-    const panel = await page.screenshot({ clip: await panelBox(context, page) });
+    const findings = await groupShot(context, page, /reckon/);
     // Fix everything through the panel's own "Fix all" button.
     await clickPanelButton(context, page, /^Fix all/);
     await page.waitForTimeout(300);
@@ -201,17 +215,13 @@ export async function takeShots(): Promise<Shots> {
     await page.focus("#composer");
     await openPanel();
     await page.waitForTimeout(500);
-    const panelWithUsualWriting = await page.screenshot({ clip: await panelBox(context, page) });
+    const sharedFindings = await groupShot(context, page, /From your usual writing/);
 
     const popupPage = await context.newPage();
     await popupPage.setViewportSize({ width: 320, height: 200 });
     await popupPage.goto(`chrome-extension://${extensionId}/popup.html`);
     const popup = await popupPage.locator("body").screenshot();
-    const welcomePage = await context.newPage();
-    await welcomePage.setViewportSize({ width: 1000, height: 620 });
-    await welcomePage.goto(`chrome-extension://${extensionId}/welcome.html`);
-    const welcome = await welcomePage.screenshot();
-    return { pageWithPanel, boxBefore, boxAfter, panel, panelWithUsualWriting, popup, welcome };
+    return { pageWithPanel, boxBefore, boxAfter, findings, sharedFindings, popup };
   } finally {
     await context.close();
   }
