@@ -29,11 +29,12 @@ export function makeElement<TagName extends keyof HTMLElementTagNameMap>(
     element.setAttribute(name, value);
   }
   if (options.onClick) {
-    const onClick = options.onClick;
-    (element as HTMLElement).addEventListener("click", onClick);
+    // As the plain kind: one listener type for every tag's.
+    const target: HTMLElement = element;
+    target.addEventListener("click", options.onClick);
     // A press inside the panel must not take focus from the chat's box, whose caret is where the
     // text goes.
-    element.addEventListener("mousedown", (event) => event.preventDefault());
+    target.addEventListener("mousedown", (event) => event.preventDefault());
   }
   for (const child of children) {
     element.append(typeof child === "string" ? document.createTextNode(child) : child);
