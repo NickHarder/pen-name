@@ -57,6 +57,8 @@ export interface TextRange {
 export interface TextEdit extends TextRange {
   /** The new text; empty removes the range. */
   readonly replacement: string;
+  /** Whether the next letter now starts the sentence and takes a capital. */
+  readonly capitaliseNext?: boolean;
 }
 
 /** One habit found in the draft, with every place it shows. */

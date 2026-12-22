@@ -7,17 +7,20 @@
 import { findAll } from "./text-edits.ts";
 import type { FoundTell } from "./types.ts";
 
-/** A first line that only greets. */
+/** A first line that only greets, or a greeting before a comma or a mark on the first line. */
 const GREETING_PATTERN =
-  /^[ \t]*(?:hi|hey|hello|hiya|heya|howdy|greetings|good (?:morning|afternoon|evening)|yo|dear [\p{L} ]{1,30}|hey there|hi there|hello there)(?:[ \t]+(?:all|everyone|everybody|folks|guys|y'all|people|team|friends|reddit|r\/\w+|there))?[ \t]*[,.!:-]*[ \t]*(?:\n+|$)/iu;
+  /^\s*(?:hi|hey|hello|hiya|heya|howdy|greetings|good (?:morning|afternoon|evening)|yo|dear [\p{L} ]{1,30}|hey there|hi there|hello there)(?:[ \t]+(?:all|everyone|everybody|folks|guys|y'all|people|team|friends|reddit|r\/\w+|there))?[ \t]*(?:[,.!:-]*[ \t]*(?:\n+|$)|[,!][ \t]+(?=\S))/iu;
 
 /** A last line that only signs off, with a name line after it or not. */
 const SIGN_OFF_PATTERN =
-  /(?:^|\n)\s*(?:cheers|thanks|thank you|thanks so much|thanks again|many thanks|thanks in advance|thx in advance|tia|best|best wishes|all the best|regards|kind regards|warm regards|best regards|warmly|sincerely|yours|take care|peace|peace out|xoxo|xx+|ttyl|later|hope this helps|hope that helps|hth|stay safe|good luck|ciao|love)[ \t]*[,.!]*[ \t]*(?:\n[ \t]*[-~—–]?[ \t]*[\p{Lu}][\p{L}.]{0,20}(?:[ \t]+[\p{Lu}][\p{L}.]{0,20})?[ \t]*)?\s*$/iu;
+  /(?:^|\n)[ \t]*(?:cheers|thanks|thank you|thanks so much|thanks again|many thanks|thanks in advance|thx in advance|tia|best|best wishes|all the best|regards|kind regards|warm regards|best regards|warmly|sincerely|yours|take care|peace|peace out|xoxo|xx+|ttyl|later|hope this helps|hope that helps|hth|stay safe|good luck|ciao|love)[ \t]*[,.!]*[ \t]*(?:\n[ \t]*[-~—–]?[ \t]*[\p{Lu}][\p{L}.]{0,20}(?:[ \t]+[\p{Lu}][\p{L}.]{0,20})?[ \t]*)?\s*$/iu;
 
 /** A last line that is only a name or initials, signed ("- J", "~Sam", "Sam"). */
 const SIGNATURE_PATTERN =
-  /\n[ \t]*(?:[-~—–][ \t]*[\p{Lu}][\p{L}.]{0,20}|[\p{Lu}]\.?(?:[\p{Lu}]\.?)?)[ \t]*\s*$/u;
+  /\n[ \t]*(?:[-~—–][ \t]*[\p{Lu}][\p{L}.]{0,20}|(?!(?:OK|NO|TV|PC|PS|US|UK|EU)\s*$)[\p{Lu}]\.?(?:[\p{Lu}]\.?)?)\s*$/u;
+
+/** How much of a draft's end can hold a sign-off. */
+const SIGN_OFF_CHARACTERS = 200;
 
 /** Greetings, sign-offs and signatures. */
 export function checkGreetingsAndSignOffs(text: string): FoundTell[] {
@@ -31,19 +34,24 @@ export function checkGreetingsAndSignOffs(text: string): FoundTell[] {
       label: `Opening with “${greeting[0].trim()}”`,
       why: "How you open a post is a habit people notice.",
       ranges: [range],
-      edits: [{ ...range, replacement: "" }],
+      edits: [{ ...range, replacement: "", capitaliseNext: true }],
       fixLabel: "Take it out",
       weight: 1,
     });
   }
-  const signOff = SIGN_OFF_PATTERN.exec(text) ?? SIGNATURE_PATTERN.exec(text);
-  if (signOff && signOff.index > 0) {
-    const range = { start: signOff.index, end: text.length };
-    const written = signOff[0].trim().replace(/\s*\n\s*/g, " / ");
+  const written = text.trimEnd();
+  const endStart = Math.max(0, written.length - SIGN_OFF_CHARACTERS);
+  const ending = written.slice(endStart);
+  const signOff = SIGN_OFF_PATTERN.exec(ending) ?? SIGNATURE_PATTERN.exec(ending);
+  if (signOff && endStart + signOff.index > 0) {
+    // The blank lines before the sign-off go with it.
+    const start = text.slice(0, endStart + signOff.index).trimEnd().length;
+    const range = { start, end: text.length };
+    const words = signOff[0].trim().replace(/\s*\n\s*/g, " / ");
     tells.push({
       key: "greeting:sign-off",
       group: "greetings",
-      label: `Signing off with “${written}”`,
+      label: `Signing off with “${words}”`,
       why: "A sign-off or initials can link posts to each other.",
       ranges: [range],
       edits: [{ ...range, replacement: "" }],
@@ -63,27 +71,35 @@ interface FormatHabit {
   readonly keep?: (groups: readonly string[]) => boolean;
 }
 
+/** Whether a number can be a month. */
+function isMonth(number: number): boolean {
+  return number >= 1 && number <= 12;
+}
+
 /** The formats, in the order the panel lists them. */
 const FORMAT_HABITS: readonly FormatHabit[] = [
   {
     key: "format:day-first-date",
     label: "Day-first dates (31/12)",
     why: "Date order says which country taught you to write dates.",
-    pattern: /\b(\d{1,2})[/.](\d{1,2})(?:[/.](\d{2,4}))?\b/g,
-    keep: ([first, second]) => Number(first) > 12 && Number(first) <= 31 && Number(second) <= 12,
+    // With full stops only a year makes it a date: 13.5 is a number. And 24/7 is not a date.
+    pattern:
+      /(?<![\d/.])(?!24\/7\b)(\d{1,2})(?:\/(\d{1,2})(?:\/\d{2,4})?|\.(\d{1,2})\.\d{2,4})(?![\d/]|\.\d)/g,
+    keep: ([day, slashed, dotted]) =>
+      Number(day) > 12 && Number(day) <= 31 && isMonth(Number(slashed || dotted)),
   },
   {
     key: "format:month-first-date",
     label: "Month-first dates (12/31)",
     why: "Date order says which country taught you to write dates.",
-    pattern: /\b(\d{1,2})\/(\d{1,2})(?:\/(\d{2,4}))?\b/g,
-    keep: ([first, second]) => Number(first) <= 12 && Number(second) > 12 && Number(second) <= 31,
+    pattern: /(?<![\d/.])(\d{1,2})\/(\d{1,2})(?:\/\d{2,4})?(?![\d/]|\.\d)/g,
+    keep: ([month, day]) => isMonth(Number(month)) && Number(day) > 12 && Number(day) <= 31,
   },
   {
     key: "format:24-hour-clock",
     label: "A 24-hour clock (17:30)",
     why: "The clock you use hints at where you live.",
-    pattern: /\b(1[3-9]|2[0-3])[:.h]([0-5]\d)\b/g,
+    pattern: /(?<![\d:.$£€])(?!16:10\b)(?:1[3-9]|2[0-3])[:h][0-5]\d(?![\d:])/g,
   },
   {
     key: "format:currency",
