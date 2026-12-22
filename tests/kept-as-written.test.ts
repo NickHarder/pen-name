@@ -101,6 +101,13 @@ describe("fixes read as written", () => {
 });
 
 describe("long and hostile drafts", () => {
+  it("checks around a pasted file without hanging", () => {
+    const started = performance.now();
+    const check = checkWriting(`From Ann Arbor: ${"QUJD".repeat(24_000)} lol`);
+    expect(performance.now() - started).toBeLessThan(1_500);
+    expect(check.tells.map((tell) => tell.key)).toContain("detail:place:ann arbor");
+  });
+
   it("says so when a draft is too long to check", () => {
     const check = checkWriting("I reckon so. ".repeat(10_000));
     expect(check.isTooLong).toBe(true);
@@ -127,6 +134,7 @@ describe("long and hostile drafts", () => {
     ["dashes", `${"-".repeat(20_000)}x`],
     ["backticks", "`".repeat(20_000)],
     ["domains", "a.".repeat(10_000)],
+    ["letters", "x".repeat(20_000)],
   ] as const) {
     it(`checks and fixes twenty thousand ${name} without hanging`, () => {
       const started = performance.now();

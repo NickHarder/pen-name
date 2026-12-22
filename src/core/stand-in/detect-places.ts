@@ -8,7 +8,7 @@
  * the place is a large city. Where a name is shared, the place named by the region after it wins,
  * else the largest.
  */
-import { PLACE_LINES } from "../../data/places.ts";
+import { PLACE_LINES } from "../../data/word-lists.ts";
 import { US_STATE_CODES } from "./detect-identifiers.ts";
 import {
   sentenceAround,
@@ -64,7 +64,7 @@ const COUNTRY_DISPLAY_NAMES: Readonly<Record<string, string>> = {
 
 /** Words just before a name that say it is a place. */
 const PLACE_CUE =
-  /(?:\b(?:in|from|near|to|around|outside|outside of|at|visiting|nearby|between)\s+|\b(?:Street|St|Avenue|Ave|Road|Rd|Lane|Ln|Drive|Dr|Way|Boulevard|Blvd|Court|Ct|Place|Close|Crescent)\.?,\s*)$/i;
+  /(?:\b(?:in|from|near|to|around|outside|outside of|at|visiting|nearby|between|vivo en|vivo a|wohne in|aus|abito a|moro em)\s+|\bhabite à\s+|\b(?:Street|St|Avenue|Ave|Road|Rd|Lane|Ln|Drive|Dr|Way|Boulevard|Blvd|Court|Ct|Place|Close|Crescent)\.?,\s*)$/i;
 
 /** Stronger cues, which a name that is also an ordinary word needs. */
 const STRONG_PLACE_CUE =
@@ -73,6 +73,9 @@ const STRONG_PLACE_CUE =
 /** Cues for one's own home, which count even before a name written in lower case. */
 const HOME_CUE =
   /\b(?:live in|living in|lives in|based in|born in|raised in|grew up in|moved to|moving to|relocating to)\s+$/i;
+
+/** Cues before a town in lower case that has its region after it: "in columbus ohio". */
+const LOWER_CASE_CUE = /\b(?:in|from|near|to)\s+$/i;
 
 /** Self-disclosure just before a place: it is about the writer, even inside a question. */
 const OWN_HOME_CUE =
@@ -148,10 +151,31 @@ function gazetteer(): Gazetteer {
   return builtGazetteer;
 }
 
+/** Large cities by the name their own people write, where the gazetteer has only the English one. */
+const LOCAL_NAMES: Readonly<Record<string, string>> = {
+  münchen: "munich",
+  cologne: "köln",
+  wien: "vienna",
+  roma: "rome",
+  milano: "milan",
+  firenze: "florence",
+  napoli: "naples",
+  torino: "turin",
+  venezia: "venice",
+  praha: "prague",
+  lisboa: "lisbon",
+  genève: "geneva",
+  bruxelles: "brussels",
+  warszawa: "warsaw",
+  københavn: "copenhagen",
+  göteborg: "gothenburg",
+};
+
 /** Every place of a name, the largest first; none when the gazetteer has no such name. */
 function placesNamed(name: string): Place[] {
   const { numbersByName, regions, regionNumbers, sizes, ordinaryWords } = gazetteer();
-  const numbers = numbersByName.get(name.toLowerCase());
+  const written = name.toLowerCase();
+  const numbers = numbersByName.get(written) ?? numbersByName.get(LOCAL_NAMES[written] ?? "");
   if (numbers === undefined) return [];
   return [numbers]
     .flat()
@@ -171,6 +195,11 @@ function placesNamed(name: string): Place[] {
 /** Whether a word is the name of a well-known city, as many first names are ("Charlotte"). */
 export function isNotedCity(name: string): boolean {
   return (placesNamed(name)[0]?.size ?? 0) >= NOTED_CITY_SIZE;
+}
+
+/** Whether a name of several words is a town's and nothing else's: "Ann Arbor". */
+export function isTownOfSeveralWords(name: string): boolean {
+  return name.includes(" ") && (placesNamed(name)[0]?.size ?? 0) >= TOWN_SIZE;
 }
 
 /**
@@ -209,17 +238,39 @@ function isNameJoiner(token: WordToken): boolean {
   return /^(?:de|da|do|del|la|le|les|los|las|upon|on|am|sur|of|the|y|el)$/.test(token.text);
 }
 
+/** "columbus ohio", "leeds, england": the region after a town typed in haste. */
+function regionInLowerCaseAfter(
+  after: string,
+  candidates: readonly Place[],
+): { length: number; place: Place } | null {
+  for (const place of candidates) {
+    for (const region of [place.region, countryDisplayName(place.country)]) {
+      const written = new RegExp(`^,?\\s+${region.replace(/^the /, "")}\\b`, "i").exec(after);
+      if (written && region !== "") return { length: written[0].length, place };
+    }
+  }
+  return null;
+}
+
 /** The words after a place that name its region or country, and the place they point to. */
 function regionAfter(
   text: string,
   endIndex: number,
   candidates: readonly Place[],
+  isLowerCase = false,
 ): { length: number; place: Place } | null {
   const after = textJustAfter(text, endIndex, 60);
+  if (isLowerCase) return regionInLowerCaseAfter(after, candidates);
   const commaAndWords = /^,\s*((?:[A-Z]\.){2,}|[A-Z][\p{L}'’-]*(?:\s+[A-Z][\p{L}'’-]*)*)/u.exec(
     after,
   );
   if (!commaAndWords) {
+    const stateCode = /^\s([A-Z]{2})\b/.exec(after);
+    const stateNamed = US_STATE_CODES[stateCode?.[1] ?? ""];
+    const place = candidates.find(
+      (candidate) => candidate.country === "United States" && candidate.region === stateNamed,
+    );
+    if (stateCode && place) return { length: stateCode[0].length, place };
     return null;
   }
   const named = (commaAndWords[1] ?? "").trim();
@@ -302,7 +353,7 @@ export function detectPlaces(text: string): DetectedSpan[] {
     const firstToken = tokens[tokenPosition];
     if (!firstToken) break;
     const before = textJustBefore(text, firstToken.startIndex, 24);
-    const isLowerCaseAllowed = !firstToken.isCapitalised && HOME_CUE.test(before);
+    const isLowerCaseAllowed = !firstToken.isCapitalised && LOWER_CASE_CUE.test(before);
     const matched =
       firstToken.isCapitalised || isLowerCaseAllowed
         ? longestNamedRun(text, tokens, tokenPosition, isLowerCaseAllowed)
@@ -311,15 +362,18 @@ export function detectPlaces(text: string): DetectedSpan[] {
       tokenPosition += 1;
       continue;
     }
-    const regionNamed = regionAfter(text, matched.endIndex, matched.candidates);
+    const regionNamed = regionAfter(text, matched.endIndex, matched.candidates, isLowerCaseAllowed);
     const place = regionNamed?.place ?? matched.candidates[0];
     const isAlwaysAWord = matched.candidates.every((candidate) => candidate.isOrdinaryWord);
     const size = place?.size ?? 0;
     const isCued = isLowerCaseAllowed
-      ? !isAlwaysAWord && size >= TOWN_SIZE
+      ? HOME_CUE.test(before) && !isAlwaysAWord && size >= TOWN_SIZE
       : (isAlwaysAWord && size < LARGE_CITY_SIZE ? STRONG_PLACE_CUE : PLACE_CUE).test(before);
+    const isInAList =
+      /,\s*$/.test(before) &&
+      isTownOfSeveralWords(text.slice(firstToken.startIndex, matched.endIndex));
     const isLandmark = LANDMARK_AFTER.test(textJustAfter(text, matched.endIndex, 16));
-    if (place && !isLandmark && (regionNamed !== null || isCued)) {
+    if (place && !isLandmark && (regionNamed !== null || isCued || isInAList)) {
       const endIndex = matched.endIndex + (regionNamed?.length ?? 0);
       spans.push({
         startIndex: firstToken.startIndex,
