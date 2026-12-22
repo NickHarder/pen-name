@@ -17,7 +17,7 @@ describe("employers and schools named by the words around them", () => {
     ["I bartend at The Rusty Anchor.", "I bartend at a company."],
     [
       "Been a dental hygienist at Aspen Dental for two years.",
-      "Been a dental hygienist at a dental practice for two years.",
+      "Been a dental hygienist at a company for two years.",
     ],
     ["I am a civil servant at the DWP.", "I am a civil servant at a public body."],
     [
@@ -39,7 +39,7 @@ describe("employers and schools named by the words around them", () => {
       "I've been a line cook at a company for 6 months.",
     ],
     ["I do the books for Henderson Plumbing.", "I do the books for a company."],
-    ["I'm a social worker in Leeds City Council.", "I'm a social worker in a public body."],
+    ["I'm a social worker in Leeds City Council.", "I'm a social worker in a local council."],
     ["I attend Wayne State.", "I attend a university."],
   ])(
     "takes a company or a school for one, not for the person or town in it: “%s”",
