@@ -21,6 +21,9 @@ const EDITOR_TURN_MS = 20;
 /** How many turns an editor gets to show a change before it is made another way. */
 const MOST_EDITOR_TURNS = 10;
 
+/** How many times a selection the editor dropped is made again. */
+const MOST_SELECTION_TURNS = 3;
+
 /**
  * Whether an element is a text field (textarea or text input). By tag name, since an element in a
  * frame is not an instance of this window's classes.
@@ -251,9 +254,14 @@ async function writeRichEditor(composer: HTMLElement, text: string): Promise<boo
   composer.focus({ preventScroll: true });
   let expected = textMapOf(composer).text;
   for (const change of changesBetween(expected, text).reverse()) {
-    selectStretch(composer, textMapOf(composer), change);
-    // Editors learn of a selection in a turn of their own.
-    await editorTurn();
+    const stretch = expected.slice(change.start, change.end);
+    for (let turn = 0; turn < MOST_SELECTION_TURNS; turn += 1) {
+      selectStretch(composer, textMapOf(composer), change);
+      // Editors learn of a selection in a turn of their own.
+      await editorTurn();
+      // One that draws the last change late (Trix) drops the selection with the old text.
+      if (readsTheSame(document.getSelection()?.toString() ?? "", stretch)) break;
+    }
     if (!change.replacement.includes("\n") || !pasteInto(composer, change.replacement)) {
       typeIntoEditor(composer, change.replacement);
     }

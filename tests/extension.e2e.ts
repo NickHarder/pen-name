@@ -51,7 +51,10 @@ const RICH_PAGE = `<!doctype html><html><body>
 </script></body></html>`;
 
 /** The editors under `tests/editors/`, each bundled into a page of its own. */
-const EDITORS = ["lexical", "prosemirror", "quill", "native"] as const;
+const EDITORS = ["lexical", "prosemirror", "quill", "native", "ckeditor", "trix"] as const;
+
+/** More editors there, each with a test of its own. */
+const OTHER_EDITORS = ["tinymce", "codemirror"] as const;
 
 /**
  * An editor that keeps its own copy of the post and learns of typing only from `beforeinput`, as
@@ -118,7 +121,8 @@ style="white-space:pre-wrap"></div><script>${script}</script></body></html>`;
 }
 
 beforeAll(async () => {
-  for (const name of EDITORS) PAGES[`${FORUM}/${name}`] = await editorPage(name);
+  for (const name of [...EDITORS, ...OTHER_EDITORS])
+    PAGES[`${FORUM}/${name}`] = await editorPage(name);
   const extensionFolder = mkdtempSync(join(tmpdir(), "pen-name-extension-"));
   cpSync(BUILT_EXTENSION_FOLDER, extensionFolder, { recursive: true });
   const manifestPath = join(extensionFolder, "manifest.json");
@@ -237,7 +241,8 @@ async function clickPanelButton(page: Page, words: string): Promise<void> {
       for (const child of [...(node.children ?? []), ...(node.shadowRoots ?? [])]) visit(child);
     };
     visit(root);
-    const button = buttons[0];
+    // The panel stands last on the page; an editor's toolbar may have an "Undo" of its own.
+    const button = buttons.at(-1);
     if (!button) throw new Error(`no button “${words}” in the panel`);
     await session.send("DOM.scrollIntoViewIfNeeded", { backendNodeId: button.backendNodeId });
     const { model } = (await session.send("DOM.getBoxModel", {
@@ -342,10 +347,36 @@ describe("fixes in real editors", () => {
       expect(await page.textContent("#composer strong")).toContain("really bad");
       await clickPanelButton(page, "Undo");
       await expect.poll(() => editorText(page)).toContain("Hey all,");
-      expect(await editorText(page)).toContain("I reckon the notice is really bad...");
+      await expect.poll(() => editorText(page)).toContain("I reckon the notice is really bad...");
       await page.close();
     });
   }
+
+  it("fixes a post in an editor's own frame (tinymce)", async () => {
+    const page = await context.newPage();
+    await page.goto(`${FORUM}/tinymce`);
+    const body = page.frameLocator("iframe").locator("body");
+    await body.locator("strong").waitFor();
+    await body.focus();
+    await openPanel(page);
+    await clickPanelButton(page, "Fix all 6");
+    await expect
+      // Chrome writes a space at the end of a stretch of text as a no-break one, typed or not.
+      .poll(async () => (await editorText(page)).replaceAll("\u00a0", " "))
+      .toBe("I think the notice is really bad, they realize it");
+    expect(await body.locator("a").textContent()).toBe("the notice");
+    await page.close();
+  });
+
+  it("fixes Markdown line by line (codemirror)", async () => {
+    const page = await context.newPage();
+    await page.goto(`${FORUM}/codemirror`);
+    await page.click("#composer");
+    await openPanel(page);
+    await clickPanelButton(page, "Fix all 5");
+    await expect.poll(() => editorText(page)).toBe("I think **they** realize it\n\nThey do");
+    await page.close();
+  });
 
   it("tells an editor that keeps its own copy", async () => {
     const page = await context.newPage();

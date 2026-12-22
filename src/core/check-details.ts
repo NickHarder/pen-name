@@ -4,8 +4,10 @@
  * repository) and fixed with the replacement Stand-In would choose: a stand-in name, a region for
  * a town, a sector for an employer, a range for an age.
  */
+
+import { findWorkplaces } from "./check-workplaces.ts";
 import { findChanges } from "./stand-in/rewrite.ts";
-import type { DetailCategory } from "./stand-in/types.ts";
+import type { Change, DetailCategory } from "./stand-in/types.ts";
 import { justBefore } from "./text-edits.ts";
 import type { FoundTell } from "./types.ts";
 
@@ -45,34 +47,95 @@ function nearBefore(text: string, start: number): number {
   return near ? start - near[0].length : start;
 }
 
-/** One tell per detail, each with the change Stand-In would make. */
+/** Why a detail is a tell. */
+const WHY_DETAILS_TELL = "Facts like this can name you outright, or narrow you down with others.";
+
+/** "I work for Dad", "for God knows how long", "the English department", "NASA-level". */
+function isNoWorkplace(text: string, change: Change): boolean {
+  return (
+    change.category === "employer" &&
+    (/^(?:the )?(?:(?:Dad|Mom|Mum)(?:['’]s)?|God|Life|Government|State|Congress|Parliament|English|French|German|Spanish|Math|Maths|Science)$/i.test(
+      change.original,
+    ) ||
+      /-(?:level|style|like|grade)\b/.test(change.original) ||
+      // Quitting a site is mostly said by its readers.
+      (/^(?:Facebook|Instagram|Netflix|Spotify|LinkedIn)$/.test(change.original) &&
+        /\b(?:quit|left|leaving|quitting)\s+$/i.test(justBefore(text, change.startIndex)) &&
+        !/\b(?:job|boss|manager|shift|coworkers?|colleagues?|salary)\b/i.test(text)))
+  );
+}
+
+/** One tell per detail, each with the change Stand-In would make, then those only a phrase tells. */
 export function checkDetails(text: string): FoundTell[] {
-  return findChanges(text).map((change) => {
-    // Signing with another name is still signing: a signature goes.
-    const signs =
-      change.category === "name" && isSignature(text, change.startIndex, change.endIndex);
-    const said = signs ? "" : (change.ladder[change.onLevel] ?? "");
-    const nearAt =
-      change.category === "place" ? nearBefore(text, change.startIndex) : change.startIndex;
-    const replacement = nearAt < change.startIndex && said ? `in ${said}` : said;
-    return {
-      key: `detail:${change.category}:${change.original.toLowerCase()}`,
-      group: "details",
-      label: `${DETAIL_LABELS[change.category]}: “${change.original}”`,
-      why: "Facts like this can name you outright, or narrow you down with others.",
-      ranges: [{ start: change.startIndex, end: change.endIndex }],
-      edits: [
-        {
-          // The line break and the dash before a signature go with it.
-          start: signs
-            ? text.slice(0, change.startIndex).replace(/\s*[-~—–]?[ \t]*$/, "").length
-            : nearAt,
-          end: signs ? text.length : change.endIndex,
-          replacement,
-        },
-      ],
-      fixLabel: replacement ? `Change to “${replacement}”` : "Take it out",
-      weight: 3,
-    };
-  });
+  const changes = findChanges(text).filter((change) => !isNoWorkplace(text, change));
+  const taken = changes.map((change) => ({
+    start: change.startIndex,
+    end: change.endIndex,
+    category: change.category,
+    change,
+  }));
+  const { found, replaced, repeats } = findWorkplaces(text, taken);
+  return [
+    ...taken
+      .filter((detail) => !replaced.has(detail))
+      .map((detail) => {
+        const tell = tellOf(text, detail.change);
+        const again = repeats.get(detail) ?? [];
+        return {
+          ...tell,
+          ranges: [...tell.ranges, ...again.map(({ range }) => range)],
+          edits: [
+            ...tell.edits,
+            ...again.map(({ range, replacement }) => ({ ...range, replacement })),
+          ],
+        };
+      }),
+    ...found.map((workplace): FoundTell => {
+      const first = workplace.replacements[0] ?? "";
+      return {
+        key: `detail:${workplace.category}:${workplace.name.toLowerCase()}`,
+        group: "details",
+        label: `${DETAIL_LABELS[workplace.category]}: “${workplace.name}”`,
+        why: WHY_DETAILS_TELL,
+        ranges: workplace.ranges,
+        edits: workplace.ranges.map((range, index) => ({
+          ...range,
+          replacement: workplace.replacements[index] ?? "",
+        })),
+        fixLabel: first ? `Change to “${first}”` : "Take it out",
+        weight: 3,
+      };
+    }),
+  ];
+}
+
+/** One detail's tell. */
+function tellOf(text: string, change: Change): FoundTell {
+  // Signing with another name is still signing: a signature goes.
+  const signs = change.category === "name" && isSignature(text, change.startIndex, change.endIndex);
+  const said = signs
+    ? ""
+    : (change.ladder[change.onLevel] ?? "").replace("[business name]", "[company name]");
+  const nearAt =
+    change.category === "place" ? nearBefore(text, change.startIndex) : change.startIndex;
+  const replacement = nearAt < change.startIndex && said ? `in ${said}` : said;
+  return {
+    key: `detail:${change.category}:${change.original.toLowerCase()}`,
+    group: "details",
+    label: `${DETAIL_LABELS[change.category]}: “${change.original}”`,
+    why: WHY_DETAILS_TELL,
+    ranges: [{ start: change.startIndex, end: change.endIndex }],
+    edits: [
+      {
+        // The line break and the dash before a signature go with it.
+        start: signs
+          ? text.slice(0, change.startIndex).replace(/\s*[-~—–]?[ \t]*$/, "").length
+          : nearAt,
+        end: signs ? text.length : change.endIndex,
+        replacement,
+      },
+    ],
+    fixLabel: replacement ? `Change to “${replacement}”` : "Take it out",
+    weight: 3,
+  };
 }
