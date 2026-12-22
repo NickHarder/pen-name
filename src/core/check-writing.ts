@@ -6,6 +6,7 @@
 import { checkDetails } from "./check-details.ts";
 import { checkFormats, checkGreetingsAndSignOffs } from "./check-framing.ts";
 import { checkPunctuation } from "./check-punctuation.ts";
+import { checkSentences } from "./check-sentences.ts";
 import { checkSpelling } from "./check-spelling.ts";
 import {
   checkEmojiAndLaughter,
@@ -13,6 +14,8 @@ import {
   checkRegionalWords,
   checkShorthand,
 } from "./check-words.ts";
+import { COMMON_WORDS_ELSEWHERE, type Language, languageOf } from "./languages/language.ts";
+import { packOf } from "./languages/packs.ts";
 import { withoutOthersWords } from "./others-words.ts";
 import { applyEdits, wordsOf } from "./text-edits.ts";
 import {
@@ -44,6 +47,8 @@ export interface WritingCheck {
   readonly score: number;
   /** The rough level. */
   readonly level: GiveawayLevel;
+  /** The language it is in. */
+  readonly language: Language;
   /** How many words the draft has. */
   readonly wordCount: number;
   /** Whether it was too long to check; it then has no tells. */
@@ -81,17 +86,35 @@ const COMMON_WORDS: ReadonlySet<string> = new Set(
  */
 function groupChecks(draft: string, options: CheckOptions): Record<TellGroup, () => FoundTell[]> {
   const text = withoutOthersWords(draft);
+  const language = languageOf(text);
+  const pack = packOf(language);
+  if (language === "other") {
+    // Only what needs no words: numbers and names, marks, emoji, money.
+    const none = (): FoundTell[] => [];
+    return {
+      details: () => checkDetails(draft, language),
+      usual: none,
+      phrases: none,
+      spelling: none,
+      regional: none,
+      shorthand: none,
+      punctuation: () => checkPunctuation(text, language),
+      emoji: () => checkEmojiAndLaughter(text),
+      greetings: none,
+      formats: () => checkFormats(text, false),
+    };
+  }
   return {
-    details: () => checkDetails(draft),
+    details: () => checkDetails(draft, language),
     usual: () => [],
-    phrases: () => checkPetPhrases(text),
-    spelling: () => checkSpelling(text, options.spelling ?? "american"),
-    regional: () => checkRegionalWords(text),
-    shorthand: () => checkShorthand(text),
-    punctuation: () => checkPunctuation(text),
-    emoji: () => checkEmojiAndLaughter(text),
-    greetings: () => checkGreetingsAndSignOffs(text),
-    formats: () => checkFormats(text),
+    phrases: () => [...checkPetPhrases(text, pack?.petPhrases), ...checkSentences(text, language)],
+    spelling: () => (pack ? [] : checkSpelling(text, options.spelling ?? "american")),
+    regional: () => checkRegionalWords(text, pack?.regional),
+    shorthand: () => checkShorthand(text, pack?.shorthand),
+    punctuation: () => checkPunctuation(text, language),
+    emoji: () => checkEmojiAndLaughter(text, pack?.laughter),
+    greetings: () => checkGreetingsAndSignOffs(text, pack),
+    formats: () => checkFormats(text, !pack),
   };
 }
 
@@ -142,6 +165,7 @@ const usualHabitKeys = {
 export function sharedPhrases(draft: string, usualWriting: string): FoundTell[] {
   const usualJoined = joinedWordsOf(usualWriting);
   const draftWords = wordsOf(draft);
+  const isElsewhere = languageOf(draft) !== "en";
   const isShared = (from: number, length: number): boolean =>
     usualJoined.includes(
       ` ${draftWords
@@ -168,7 +192,10 @@ export function sharedPhrases(draft: string, usualWriting: string): FoundTell[] 
       length += 1;
     }
     const window = draftWords.slice(index, index + length);
-    const uncommon = window.filter((word) => !COMMON_WORDS.has(word.lower)).length;
+    const uncommon = window.filter(
+      (word) =>
+        !COMMON_WORDS.has(word.lower) && !(isElsewhere && COMMON_WORDS_ELSEWHERE.has(word.lower)),
+    ).length;
     const first = window[0];
     const last = window[window.length - 1];
     if (
@@ -216,7 +243,15 @@ function levelOf(score: number): GiveawayLevel {
 /** Check a draft: its tells, compared with the usual writing, and how much it gives away. */
 export function checkWriting(text: string, options: CheckOptions = {}): WritingCheck {
   if (text.length > LONGEST_DRAFT) {
-    return { text, tells: [], score: 0, level: "none", wordCount: 0, isTooLong: true };
+    return {
+      text,
+      tells: [],
+      score: 0,
+      level: "none",
+      language: "en",
+      wordCount: 0,
+      isTooLong: true,
+    };
   }
   const groupsTurnedOff = options.groupsTurnedOff ?? new Set<TellGroup>();
   const usualWriting = options.usualWriting?.trim() ?? "";
@@ -248,6 +283,7 @@ export function checkWriting(text: string, options: CheckOptions = {}): WritingC
     tells,
     score,
     level: levelOf(score),
+    language: languageOf(withoutOthersWords(text)),
     wordCount: wordsOf(text).length,
     isTooLong: false,
   };

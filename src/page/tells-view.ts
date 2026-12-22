@@ -161,6 +161,10 @@ function tellsListOf(
   return container;
 }
 
+/** What the panel says of a language Pen Name has no word lists for. */
+const OTHER_LANGUAGE_LINE =
+  "Pen Name doesn’t know this language’s words. It checks names, numbers, punctuation, emoji and money.";
+
 /** What a check found, to show in a container: the meter, the honesty line and the tells. */
 export function reportOf(
   document: Document,
@@ -181,6 +185,9 @@ export function reportOf(
   return [
     meterOf(document, check),
     makeElement(document, "p", { className: "honesty", text: HONESTY_LINE }),
+    ...(check.language === "other"
+      ? [makeElement(document, "p", { className: "honesty", text: OTHER_LANGUAGE_LINE })]
+      : []),
     tellsListOf(document, check, actions),
   ];
 }

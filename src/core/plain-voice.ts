@@ -3,14 +3,20 @@
  * Chrome, and the clean-up of what the model returns. Pure: the call to the model is in
  * `src/plain-voice-model.ts`.
  */
+import { type KnownLanguage, LANGUAGE_NAMES } from "./languages/language.ts";
 import type { SpellingChoice } from "./types.ts";
 
 /** The standing instructions the model gets before each draft. */
-export function plainVoiceInstructions(spelling: SpellingChoice): string {
+export function plainVoiceInstructions(
+  spelling: SpellingChoice,
+  language: KnownLanguage = "en",
+): string {
   const spellingName = spelling === "british" ? "British" : "American";
   return [
     "You rewrite a post so that its author's personal writing style can't be recognised, while every fact, opinion, question and request in it stays the same.",
-    `Write in plain, neutral, standard English with ${spellingName} spelling.`,
+    language === "en"
+      ? `Write in plain, neutral, standard English with ${spellingName} spelling.`
+      : `The post is in ${LANGUAGE_NAMES[language]}. Write in plain, neutral, standard ${LANGUAGE_NAMES[language]}; do not translate it.`,
     "Use short, clear sentences and ordinary words.",
     "Use only full stops, commas and question marks: no ellipses, dashes, semicolons, exclamation marks, emoji, emoticons or text in capitals for emphasis.",
     "Remove greetings, sign-offs, signatures, filler words, pet phrases, slang, internet shorthand and regional words.",
