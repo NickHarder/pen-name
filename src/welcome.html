@@ -25,19 +25,24 @@ So my manager basically told me i'm on a PIP... To be honest I realise it's part
 
 Cheers,
 - J</textarea>
+      <div class="pad-actions">
+        <button type="button" id="try-fix-all" class="primary">Fix all</button>
+      </div>
+      <p id="try-status" class="visually-hidden" role="status"></p>
       <div id="try-tells" class="pen-name tells-panel"></div>
 
       <h2>How to check a post</h2>
+      <ol>
+        <li>Click in the box you’re writing in, on any site.</li>
+        <li>
+          Press <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>P</kbd>, or click the Pen Name button in the
+          toolbar, or right-click the box and pick “Check my writing with Pen Name”.
+        </li>
+        <li>A panel lists what stands out, with a fix for each. “Undo” takes a fix back.</li>
+      </ol>
       <p>
-        Click in the box you’re writing in, on any site. Then click the Pen Name button in the
-        toolbar and “Check what I’m writing”, or right-click the box and pick “Check my writing with
-        Pen Name”, or press <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>P</kbd>. A panel lists what stands
-        out, with a fix for each. It checks again as you type. <kbd>Ctrl</kbd>+<kbd>Z</kbd> in the
-        box undoes a fix, and <kbd>Esc</kbd> closes the panel. Press the shortcut again to move
-        between the panel and your post.
-      </p>
-      <p>
-        Pen Name only reads a page when you ask it to. It never runs on its own.
+        It checks again as you type. <kbd>Esc</kbd> closes the panel, and the shortcut moves between
+        the panel and your post. Pen Name only reads a page when you ask it to.
       </p>
 
       <h2>What it looks for</h2>
@@ -47,7 +52,7 @@ Cheers,
         <strong>Habits:</strong> pet phrases and filler, British or American spelling, words from
         one region, shorthand like “tbh”, punctuation habits (ellipses, dashes, “!!”, two spaces
         after a full stop), emoji and laughter, greetings and sign-offs, and the formats of dates,
-        money and units.
+        money and units. It knows English only. Links, code and quoted lines are left alone.
       </p>
 
       <h2>Compare with your usual writing</h2>
@@ -81,6 +86,7 @@ Cheers,
         the Moby lists (public domain).
       </p>
     </main>
+    <script src="checks.js"></script>
     <script src="welcome.js"></script>
   </body>
 </html>

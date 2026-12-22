@@ -9,7 +9,7 @@ Read `README.md` first. Before a commit: `npm run typecheck && npm run lint && n
 - `src/core/` is pure: no `chrome`, no DOM, no network. Every check returns tells with ranges and,
   when a mechanical fix is safe, edits.
 - `src/core/stand-in/` and `src/data/` are copied from the Stand-In repository; change them there
-  first and copy them across, so the two extensions find the same details.
+  first and run `node tools/copy-from-stand-in.ts`, so the two extensions find the same details.
 - The page is hostile: build DOM with `src/page/dom.ts`, never with HTML strings (Trusted Types),
   draw only in the closed shadow root, and put text in through `src/page/composer.ts`.
 - Pen Name runs on a page only when the person asks (`activeTab`); it has no host permissions and

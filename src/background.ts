@@ -33,7 +33,7 @@ async function checkWritingIn(tab: chrome.tabs.Tab, frameId = 0): Promise<void> 
   try {
     await chrome.scripting.executeScript({
       target: { tabId: tab.id, frameIds: [frameId] },
-      files: ["content-script.js"],
+      files: ["checks.js", "content-script.js"],
     });
   } catch {
     // Chrome's own pages, the Web Store and another site's frame can't be scripted. The person

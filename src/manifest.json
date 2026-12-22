@@ -11,6 +11,9 @@
     "128": "icons/icon-128.png"
   },
   "permissions": ["activeTab", "scripting", "storage", "contextMenus"],
+  "content_security_policy": {
+    "extension_pages": "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'"
+  },
   "background": {
     "service_worker": "background.js"
   },
