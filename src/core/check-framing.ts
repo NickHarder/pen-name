@@ -13,7 +13,7 @@ const GREETING_PATTERN =
 
 /** A last line that only signs off, or kisses after the last sentence, with a name after it or not. */
 const SIGN_OFF_PATTERN =
-  /(?:(?:^|\n)[ \t]*|(?<=[.!?])[ \t]+(?=x))(?:cheers|thanks|thank you|thanks so much|thanks again|many thanks|thanks in advance|thx in advance|tia|best|best wishes|all the best|regards|kind regards|warm regards|best regards|warmly|sincerely|yours|take care|peace|peace out|xoxo|xx+|ttyl|later|hope this helps|hope that helps|hth|stay safe|good luck|ciao|love|x{1,4})[ \t]*[,.!]*[ \t]*(?:\n{1,2}[ \t]*[-~—–]?[ \t]*[\p{Lu}][\p{L}.]{0,20}(?:[ \t]+[\p{Lu}][\p{L}.]{0,20})?[ \t]*)?\s*$/iu;
+  /(?:(?:^|\n)[ \t]*|(?<=[.!?])[ \t]+(?=x|cheers|tia|ciao|peace out))(?:cheers|thanks|thank you|thanks so much|thanks again|many thanks|thanks in advance|thx in advance|tia|best|best wishes|all the best|regards|kind regards|warm regards|best regards|warmly|sincerely|yours|take care|peace|peace out|xoxo|xx+|ttyl|later|hope this helps|hope that helps|hth|stay safe|good luck|ciao|love|x{1,4})[ \t]*[,.!]*[ \t]*(?:\n{1,2}[ \t]*[-~—–]?[ \t]*[\p{Lu}][\p{L}.]{0,20}(?:[ \t]+[\p{Lu}][\p{L}.]{0,20})?[ \t]*)?\s*$/iu;
 
 /** A last line that is only a name or initials, signed ("- J", "~Sam", "Sam"). */
 const SIGNATURE_PATTERN =
