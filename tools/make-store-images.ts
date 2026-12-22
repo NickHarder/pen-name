@@ -3,8 +3,8 @@
  * family's shared frames (`tools/store-frames.ts`, the same file in every extension of the family)
  * and in the brand guide's order: (1) the effect, the panel over a post on a made-up forum;
  * (2) the post without and with Pen Name's fixes; (3) the popup; (4) control, the panel marking
- * what a post shares with the person's usual writing; (5) privacy, the closing line over the
- * welcome page. Then the 440x280 small promo tile and the 1400x560 marquee tile. The forum is
+ * what a post shares with the person's usual writing; (5) privacy, the closing line over
+ * four short facts. Then the 440x280 small promo tile and the 1400x560 marquee tile. The forum is
  * `store/demo-forum.html`, made up, with no real site's name or look.
  *
  * Run after `npm run build`: `node tools/make-store-images.ts` (needs Playwright's Chromium).
@@ -25,6 +25,7 @@ import {
   marqueeTilePage,
   marqueeTileSizeInPixels,
   pictureAreaHeightInPixels,
+  privacyFactsPicture,
   screenshotPage,
   screenshotSizeInPixels,
   smallTilePage,
@@ -116,7 +117,7 @@ async function main(): Promise<void> {
       "screenshot-3-popup.png",
       await screenshot(
         "Check any post, on any site.",
-        "Click the button, right-click the box, or press Alt+Shift+P.",
+        "Click the button, right-click the box, or press Alt+Shift+K.",
         cardPicture(dataAddressOf(shots.popup), 320 * 2, pictureAreaHeightInPixels.withSubline),
       ),
     );
@@ -124,10 +125,10 @@ async function main(): Promise<void> {
       "screenshot-4-control.png",
       await screenshot(
         "Compare it with how you usually write.",
-        "Paste your own writing once. Pen Name marks what a post shares with it.",
+        "Pen Name marks the phrases a post shares with your own writing.",
         cardPicture(
-          dataAddressOf(shots.panelWithUsualWriting),
-          1000,
+          dataAddressOf(shots.sharedFindings),
+          900,
           pictureAreaHeightInPixels.withSubline,
         ),
       ),
@@ -136,8 +137,13 @@ async function main(): Promise<void> {
       "screenshot-5-privacy.png",
       await screenshot(
         familyClosingLine,
-        "No account, no server. The checks run in your browser.",
-        cardPicture(dataAddressOf(shots.welcome), 1000, pictureAreaHeightInPixels.withSubline),
+        "The checks run on your computer.",
+        privacyFactsPicture(penName, [
+          "No account.",
+          "No server, no network requests.",
+          "Runs only when you ask.",
+          "Reads only the box you’re writing in.",
+        ]),
       ),
     );
     writeStoreImage(
@@ -149,7 +155,7 @@ async function main(): Promise<void> {
       await drawImage(
         page,
         marqueeTileSizeInPixels,
-        marqueeTilePage(fontFaceCss, penName, cardPicture(dataAddressOf(shots.panel), 700, 440)),
+        marqueeTilePage(fontFaceCss, penName, cardPicture(dataAddressOf(shots.findings), 700, 440)),
       ),
     );
   } finally {

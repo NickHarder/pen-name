@@ -6,6 +6,7 @@
  */
 import { findChanges } from "./stand-in/rewrite.ts";
 import type { DetailCategory } from "./stand-in/types.ts";
+import { justBefore } from "./text-edits.ts";
 import type { FoundTell } from "./types.ts";
 
 /** What each kind of detail is called in the panel. */
@@ -33,17 +34,55 @@ const DETAIL_LABELS: Readonly<Record<DetailCategory, string>> = {
   year: "A year",
 };
 
+/** Whether a name is the post's last line, alone or after a dash: its writer's signature. */
+function isSignature(text: string, start: number, end: number): boolean {
+  return /\n[ \t]*[-~—–]?[ \t]*$/.test(justBefore(text, start)) && /^[\s.]*$/.test(text.slice(end));
+}
+
+/** Whether a "name" is a street's: "Ave" after "5th". */
+function isStreetWord(text: string, start: number, name: string): boolean {
+  return (
+    /^(?:Ave|Blvd|Pkwy|Hwy|Ln|Rd|St|Dr)$/.test(name) &&
+    /\d(?:st|nd|rd|th)?[ \t]*$/i.test(justBefore(text, start))
+  );
+}
+
+/** Where "near" starts before a town: "near Dallas" is "in Texas", never "near Texas". */
+function nearBefore(text: string, start: number): number {
+  const near = /\b(?:near|close to|outside|outside of)[ \t]+$/.exec(justBefore(text, start));
+  return near ? start - near[0].length : start;
+}
+
 /** One tell per detail, each with the change Stand-In would make. */
 export function checkDetails(text: string): FoundTell[] {
-  return findChanges(text).map((change) => {
-    const replacement = change.ladder[change.onLevel] ?? "";
+  const changes = findChanges(text).filter(
+    (change) =>
+      change.category !== "name" || !isStreetWord(text, change.startIndex, change.original),
+  );
+  return changes.map((change) => {
+    // Signing with another name is still signing: a signature goes.
+    const signs =
+      change.category === "name" && isSignature(text, change.startIndex, change.endIndex);
+    const said = signs ? "" : (change.ladder[change.onLevel] ?? "");
+    const nearAt =
+      change.category === "place" ? nearBefore(text, change.startIndex) : change.startIndex;
+    const replacement = nearAt < change.startIndex && said ? `in ${said}` : said;
     return {
       key: `detail:${change.category}:${change.original.toLowerCase()}`,
       group: "details",
       label: `${DETAIL_LABELS[change.category]}: “${change.original}”`,
       why: "Facts like this can name you outright, or narrow you down with others.",
       ranges: [{ start: change.startIndex, end: change.endIndex }],
-      edits: [{ start: change.startIndex, end: change.endIndex, replacement }],
+      edits: [
+        {
+          // The line break and the dash before a signature go with it.
+          start: signs
+            ? text.slice(0, change.startIndex).replace(/\s*[-~—–]?[ \t]*$/, "").length
+            : nearAt,
+          end: signs ? text.length : change.endIndex,
+          replacement,
+        },
+      ],
       fixLabel: replacement ? `Change to “${replacement}”` : "Take it out",
       weight: 3,
     };

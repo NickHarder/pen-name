@@ -17,6 +17,9 @@ export interface TellsViewActions {
 const HONESTY_LINE =
   "Fixing these lowers the chance your writing is recognised. It can’t promise anonymity.";
 
+/** The line in place of the tells when a post is over the longest checked. */
+const TOO_LONG_LINE = "This is too long to check at once. Check it in parts in the writing pad.";
+
 /** How many characters of the draft are shown on each side of a tell. */
 const CONTEXT_CHARACTERS = 24;
 
@@ -172,6 +175,9 @@ export function reportOf(
       }),
     ];
   }
+  if (check.isTooLong) {
+    return [makeElement(document, "p", { className: "empty", text: TOO_LONG_LINE })];
+  }
   return [
     meterOf(document, check),
     makeElement(document, "p", { className: "honesty", text: HONESTY_LINE }),
@@ -195,6 +201,9 @@ export function spokenCount(check: WritingCheck): string {
   const count = check.tells.length;
   if (check.text.trim() === "") {
     return "Nothing written yet.";
+  }
+  if (check.isTooLong) {
+    return TOO_LONG_LINE;
   }
   return count === 0 ? "Nothing stands out." : `${count} ${count === 1 ? "tell" : "tells"}.`;
 }

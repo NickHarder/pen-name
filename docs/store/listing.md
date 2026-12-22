@@ -12,7 +12,7 @@ Points out the writing habits that could give you away in an anonymous post, and
 
 Points out the writing habits that could link an anonymous post back to you, and fixes them.
 
-- Checks the box you're writing in when you ask: the toolbar button, the right-click menu or Alt+Shift+P.
+- Checks the box you're writing in when you ask: the toolbar button, the right-click menu or Alt+Shift+K.
 - Finds details about you: names, places, schools, employers, ages and contact details.
 - Finds the habits people recognise: pet phrases, British or American spelling, regional words, shorthand like "tbh", ellipses, "!!", emoji, greetings and sign-offs.
 - Points out dates, money and units that say where you live.
@@ -61,7 +61,7 @@ built-in language model through the Prompt API; Pen Name downloads no model and 
 ## Privacy policy URL
 
 https://nickharder.github.io/plot-armor-site/pen-name/privacy.html (a copy of `src/privacy.html`,
-to be placed in the plot-armor-site repository with a "Pen Name" section on `support.html`).
+kept in the plot-armor-site repository).
 
 ## Images and video
 
@@ -74,12 +74,11 @@ and `node tools/make-promo-videos.ts` after `npm run build`:
 | `store/images/screenshot-1-effect.png` | "Your writing has a fingerprint." A post on the forum with the panel open. |
 | `store/images/screenshot-2-before-after.png` | "Post it without the tells." The post without and with Pen Name's fixes. |
 | `store/images/screenshot-3-popup.png` | "Check any post, on any site." The popup. |
-| `store/images/screenshot-4-control.png` | "Compare it with how you usually write." The panel marking phrases and habits a post shares with the usual writing. |
-| `store/images/screenshot-5-privacy.png` | "Nothing leaves your browser." The welcome page. |
+| `store/images/screenshot-4-control.png` | "Compare it with how you usually write." A close-up of the phrases a post shares with the usual writing. |
+| `store/images/screenshot-5-privacy.png` | "Nothing leaves your browser." No account, no network requests, runs only when asked. |
 | `store/images/promo-tile-440x280.png` | Small promo tile: icon and name, full bleed in teal. |
-| `store/images/marquee-tile-1400x560.png` | Marquee tile, in teal: icon, name, "An extension by Nick Harder" and the panel. |
-
-| `store/promo-trailer.mp4` | 40 seconds, 1920x1080, with music in D major, for the listing's YouTube video: "Posting without your name?", each tell in a post lit one by one ("Your writing still signs it."), the panel listing them, the family's blade cutting the post in two as the fixed one flies in ("Say it. Don't sign it."), the comparison with the usual writing, where it helps, and the end card with "An extension by Nick Harder". |
+| `store/images/marquee-tile-1400x560.png` | Marquee tile, in teal: icon, name, "An extension by Nick Harder" and a close-up of the panel's findings. |
+| `store/promo-trailer.mp4` | 30 seconds, 1920x1080, with music in D major, for the listing's YouTube video: "Posting without your name?", each tell in a post lit one by one ("Your writing still signs it."), the family's blade cutting the post in two as the fixed one flies in ("Say it. Don't sign it."), a close-up of the fixes, the comparison with the usual writing, where it helps, and the end card with "An extension by Nick Harder". |
 | `store/promo-video.mp4` | 15 seconds, 1280x720, with music, for X and LinkedIn: the tells, the cut, the end card. |
 | `store/promo-short.mp4` | The same 15 seconds upright, 1080x1920, for Shorts, Reels and TikTok. |
 
