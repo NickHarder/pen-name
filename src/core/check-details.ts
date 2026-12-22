@@ -39,40 +39,15 @@ function isSignature(text: string, start: number, end: number): boolean {
   return /\n[ \t]*[-~—–]?[ \t]*$/.test(justBefore(text, start)) && /^[\s.]*$/.test(text.slice(end));
 }
 
-/** Whether a "name" is a street's: "Ave" after "5th". */
-function isStreetWord(text: string, start: number, name: string): boolean {
-  return (
-    /^(?:Ave|Blvd|Pkwy|Hwy|Ln|Rd|St|Dr)$/.test(name) &&
-    /\d(?:st|nd|rd|th)?[ \t]*$/i.test(justBefore(text, start))
-  );
-}
-
 /** Where "near" starts before a town: "near Dallas" is "in Texas", never "near Texas". */
 function nearBefore(text: string, start: number): number {
   const near = /\b(?:near|close to|outside|outside of)[ \t]+$/.exec(justBefore(text, start));
   return near ? start - near[0].length : start;
 }
 
-/** The longest a detail can be without a space: a long access token. */
-const LONGEST_UNBROKEN_DETAIL = 4_000;
-
-/**
- * The text with each longer unbroken run (a pasted file, a picture as text) blanked, letter for
- * letter: the detectors would find nothing in it, and take seconds to.
- */
-function withoutUnbrokenRuns(text: string): string {
-  return text.replace(/\S+/g, (run) =>
-    run.length > LONGEST_UNBROKEN_DETAIL ? " ".repeat(run.length) : run,
-  );
-}
-
 /** One tell per detail, each with the change Stand-In would make. */
 export function checkDetails(text: string): FoundTell[] {
-  const changes = findChanges(withoutUnbrokenRuns(text)).filter(
-    (change) =>
-      change.category !== "name" || !isStreetWord(text, change.startIndex, change.original),
-  );
-  return changes.map((change) => {
+  return findChanges(text).map((change) => {
     // Signing with another name is still signing: a signature goes.
     const signs =
       change.category === "name" && isSignature(text, change.startIndex, change.endIndex);
