@@ -352,7 +352,7 @@ function stageHtmlOf(layout: Layout, upright: boolean): string {
     <div class="at centered" style="top:220px;padding:0 110px">
       ${PLACES.map((name, placeIndex) => `<span class="place pop" id="place-${placeIndex}">${name}</span>`).join("")}
     </div>
-    <div class="at centered sub pop" id="sites-sub" style="top:520px">Click the button, right-click the box, or press Alt+Shift+P.</div>
+    <div class="at centered sub pop" id="sites-sub" style="top:520px">Click the button, right-click the box, or press Alt+Shift+K.</div>
   </div>`
   }
 

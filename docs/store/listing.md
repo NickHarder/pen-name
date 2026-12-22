@@ -12,7 +12,7 @@ Points out the writing habits that could give you away in an anonymous post, and
 
 Points out the writing habits that could link an anonymous post back to you, and fixes them.
 
-- Checks the box you're writing in when you ask: the toolbar button, the right-click menu or Alt+Shift+P.
+- Checks the box you're writing in when you ask: the toolbar button, the right-click menu or Alt+Shift+K.
 - Finds details about you: names, places, schools, employers, ages and contact details.
 - Finds the habits people recognise: pet phrases, British or American spelling, regional words, shorthand like "tbh", ellipses, "!!", emoji, greetings and sign-offs.
 - Points out dates, money and units that say where you live.

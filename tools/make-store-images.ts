@@ -117,7 +117,7 @@ async function main(): Promise<void> {
       "screenshot-3-popup.png",
       await screenshot(
         "Check any post, on any site.",
-        "Click the button, right-click the box, or press Alt+Shift+P.",
+        "Click the button, right-click the box, or press Alt+Shift+K.",
         cardPicture(dataAddressOf(shots.popup), 320 * 2, pictureAreaHeightInPixels.withSubline),
       ),
     );

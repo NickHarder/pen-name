@@ -4,11 +4,10 @@
  * the draft in `chrome.storage.session`, which lives in memory and is gone when Chrome closes.
  */
 
+import { CHECK_COMMAND } from "./shortcut.ts";
+
 /** The right-click item's id. */
 const CHECK_MENU_ID = "pen-name-check";
-
-/** The shortcut's command name, from the manifest. */
-const CHECK_COMMAND = "check-writing";
 
 /** The draft handed to the writing pad, and the tab and frame to put it back in. */
 interface PadDraft {

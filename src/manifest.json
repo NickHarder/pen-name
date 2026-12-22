@@ -19,7 +19,7 @@
   },
   "commands": {
     "check-writing": {
-      "suggested_key": { "default": "Alt+Shift+P" },
+      "suggested_key": { "default": "Alt+Shift+K" },
       "description": "Check what I'm writing"
     }
   },

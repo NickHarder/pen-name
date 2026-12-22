@@ -13,6 +13,7 @@ import {
   spokenCount,
 } from "./page/tells-view.ts";
 import { checkAndRememberAvailability } from "./plain-voice-model.ts";
+import { showShortcut } from "./shortcut.ts";
 
 /** Wire the box, its button and its list. */
 function start(input: HTMLTextAreaElement, fixAllButton: HTMLElement, tellsBox: HTMLElement): void {
@@ -48,5 +49,6 @@ const input = document.getElementById("try-input") as HTMLTextAreaElement | null
 const fixAllButton = document.getElementById("try-fix-all");
 const tellsBox = document.getElementById("try-tells");
 if (input && fixAllButton && tellsBox) start(input, fixAllButton, tellsBox);
+showShortcut().catch(() => undefined);
 // The welcome page opens on install: a good moment to learn whether Chrome can rewrite here.
 checkAndRememberAvailability().catch(() => undefined);

@@ -39,13 +39,34 @@ function isSignature(text: string, start: number, end: number): boolean {
   return /\n[ \t]*[-~—–]?[ \t]*$/.test(justBefore(text, start)) && /^[\s.]*$/.test(text.slice(end));
 }
 
+/** Whether a "name" is a street's: "Ave" after "5th". */
+function isStreetWord(text: string, start: number, name: string): boolean {
+  return (
+    /^(?:Ave|Blvd|Pkwy|Hwy|Ln|Rd|St|Dr)$/.test(name) &&
+    /\d(?:st|nd|rd|th)?[ \t]*$/i.test(justBefore(text, start))
+  );
+}
+
+/** Where "near" starts before a town: "near Dallas" is "in Texas", never "near Texas". */
+function nearBefore(text: string, start: number): number {
+  const near = /\b(?:near|close to|outside|outside of)[ \t]+$/.exec(justBefore(text, start));
+  return near ? start - near[0].length : start;
+}
+
 /** One tell per detail, each with the change Stand-In would make. */
 export function checkDetails(text: string): FoundTell[] {
-  return findChanges(text).map((change) => {
+  const changes = findChanges(text).filter(
+    (change) =>
+      change.category !== "name" || !isStreetWord(text, change.startIndex, change.original),
+  );
+  return changes.map((change) => {
     // Signing with another name is still signing: a signature goes.
     const signs =
       change.category === "name" && isSignature(text, change.startIndex, change.endIndex);
-    const replacement = signs ? "" : (change.ladder[change.onLevel] ?? "");
+    const said = signs ? "" : (change.ladder[change.onLevel] ?? "");
+    const nearAt =
+      change.category === "place" ? nearBefore(text, change.startIndex) : change.startIndex;
+    const replacement = nearAt < change.startIndex && said ? `in ${said}` : said;
     return {
       key: `detail:${change.category}:${change.original.toLowerCase()}`,
       group: "details",
@@ -57,7 +78,7 @@ export function checkDetails(text: string): FoundTell[] {
           // The line break and the dash before a signature go with it.
           start: signs
             ? text.slice(0, change.startIndex).replace(/\s*[-~—–]?[ \t]*$/, "").length
-            : change.startIndex,
+            : nearAt,
           end: signs ? text.length : change.endIndex,
           replacement,
         },

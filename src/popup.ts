@@ -5,19 +5,10 @@
  */
 
 import { checkAndRememberAvailability } from "./plain-voice-model.ts";
+import { showShortcut } from "./shortcut.ts";
 
 /** The hint shown where Chrome lets no extension run (its own pages, the Web Store). */
 const CANNOT_RUN_HINT = "Pen Name can’t run on this page. Use the writing pad instead.";
-
-/** Show the shortcut the person actually has, if they changed it. */
-async function showShortcut(): Promise<void> {
-  const commands = await chrome.commands.getAll();
-  const shortcut = commands.find((command) => command.name === "check-writing")?.shortcut;
-  const element = document.getElementById("shortcut");
-  if (element && shortcut) {
-    element.textContent = shortcut;
-  }
-}
 
 /** Check the active tab's box, then close the popup so the panel has the page. */
 async function checkActiveTab(): Promise<void> {

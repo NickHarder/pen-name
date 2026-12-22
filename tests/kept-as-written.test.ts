@@ -53,6 +53,7 @@ describe("text with nothing to fix", () => {
     "It costs $19.99 and version 13.5 is out.",
     "The screen is 16:10.",
     "He said it was fine.\nOK",
+    "The apartment on 5th Ave. was great.",
   ]) {
     it(JSON.stringify(text), () => {
       const check = checkWriting(text, { spelling: "american" });
@@ -81,6 +82,7 @@ describe("fixes read as written", () => {
     ["Can you help?\n- Sarah", "Can you help?"],
     ['He\'s like "u knew who i was"', 'He\'s like "you knew who I was"'],
     ["Kindly do the needful.", "Please do what is needed."],
+    ["We live near Dallas.", "We live in Texas."],
     ["We love our flat.", "We love our apartment."],
     ["It broke.\u00a0 Then it worked.", "It broke. Then it worked."],
   ] as const) {
