@@ -12,13 +12,15 @@ Points out the writing habits that could give you away in an anonymous post, and
 
 Points out the writing habits that could link an anonymous post back to you, and fixes them.
 
-- Checks the box you're writing in on any site, when you ask: the toolbar button, the right-click menu or Alt+Shift+P.
+- Checks the box you're writing in when you ask: the toolbar button, the right-click menu or Alt+Shift+P.
 - Finds details about you: names, places, schools, employers, ages and contact details.
-- Finds the habits people recognise: pet phrases and filler, British or American spelling, regional words, shorthand like "tbh", ellipses, dashes, "!!", emoji, greetings and sign-offs.
+- Finds the habits people recognise: pet phrases, British or American spelling, regional words, shorthand like "tbh", ellipses, "!!", emoji, greetings and sign-offs.
 - Points out dates, money and units that say where you live.
+- Fixes each one in a click, or all at once, and undoes it as easily. Your links and formatting stay.
 - Compares a post with your usual writing, if you paste some in the settings, and marks what they share.
-- Fixes each one in a click, or all at once, and checks again as you type.
-- Rewrites a post in a plain voice with the language model built into Chrome, on your computer, where Chrome has it.
+- Rewrites a post in a plain voice where Chrome has its built-in language model. It runs on your computer.
+
+Works on posts in English, on nearly any site. Where Chrome won't let it read a box, use its writing pad.
 
 Pen Name lowers the chance your writing is recognised. It can't promise anonymity, and it doesn't hide your account or your connection. It reads only the box you ask it to check, has no server, makes no network requests and keeps nothing but its settings. Nothing leaves your browser.
 
@@ -44,7 +46,8 @@ rewrites them in plainer words in the page.
 
 ## Remote code
 
-No. Every script, rule and list is in the package. The plain-voice rewrite calls Chrome's own
+No. Every script, rule and list is in the package, and the extension pages' content security policy
+allows no connection and no script from anywhere else. The plain-voice rewrite calls Chrome's own
 built-in language model through the Prompt API; Pen Name downloads no model and no code.
 
 ## Data usage (privacy practices tab)

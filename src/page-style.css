@@ -5,6 +5,7 @@
   --muted: #666a76;
   --hairline: #e4ded1;
   --accent: #0f6273;
+  --card: #ffffff;
   color-scheme: light dark;
 }
 @media (prefers-color-scheme: dark) {
@@ -14,7 +15,12 @@
     --muted: #a9adb8;
     --hairline: #2a3142;
     --accent: #86d0db;
+    --card: #1b2233;
   }
+}
+/* The ground fills the whole tab, not only the height of the text. */
+html {
+  background: var(--ground);
 }
 body {
   font:
@@ -96,8 +102,8 @@ textarea {
   padding: 0.5rem 0.75rem;
   border: 1px solid var(--hairline);
   border-radius: 0.5rem;
-  background: #ffffff;
-  color: #1f2430;
+  background: var(--card);
+  color: var(--ink);
 }
 /* The writing pad. */
 .pad-actions {
@@ -135,15 +141,36 @@ textarea {
 }
 .rewrite .result {
   white-space: pre-wrap;
-  background: #ffffff;
-  color: #1f2430;
+  background: var(--card);
+  color: var(--ink);
   border: 1px solid var(--hairline);
   border-radius: 0.5rem;
   padding: 0.5rem 0.75rem;
   min-height: 3rem;
 }
+/* Any control reached from the keyboard, outlined as in the popup and the panel. */
+:is(a, button, input, textarea, summary):focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: 2px;
+}
+#try-input {
+  min-height: 11rem;
+}
+/* The welcome page's list scrolls in place, so how to use Pen Name stays near. */
+#try-tells .list {
+  max-height: 22rem;
+  overflow: auto;
+}
 .tells-panel {
   margin-top: 1rem;
   display: grid;
   gap: 0.6rem;
+}
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
