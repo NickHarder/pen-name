@@ -4,18 +4,13 @@
  * the draft in `chrome.storage.session`, which lives in memory and is gone when Chrome closes.
  */
 
+import { openPadRequestFrom } from "./pad-draft.ts";
+
 /** The right-click item's id. */
 const CHECK_MENU_ID = "pen-name-check";
 
 /** The shortcut's command name, from the manifest. */
 const CHECK_COMMAND = "check-writing";
-
-/** The draft handed to the writing pad, and the tab and frame to put it back in. */
-interface PadDraft {
-  readonly text: string;
-  readonly tabId: number | null;
-  readonly frameId: number;
-}
 
 /** Put the content script in a tab's frame, which opens the panel there. */
 async function checkWritingIn(tabId: number, frameId = 0): Promise<void> {
@@ -30,14 +25,36 @@ async function checkWritingIn(tabId: number, frameId = 0): Promise<void> {
   }
 }
 
+/** Reset and register the right-click item so updates never hit duplicate-id errors. */
+async function registerContextMenu(): Promise<void> {
+  try {
+    await chrome.contextMenus.removeAll();
+    chrome.contextMenus.create(
+      {
+        id: CHECK_MENU_ID,
+        title: "Check my writing with Pen Name",
+        contexts: ["editable"],
+      },
+      () => {
+        const lastError = chrome.runtime.lastError;
+        if (lastError) {
+          console.warn("Pen Name could not create context menu:", lastError.message);
+        }
+      },
+    );
+  } catch (error) {
+    console.warn("Pen Name could not reset context menus:", error);
+  }
+}
+
 chrome.runtime.onInstalled.addListener((details) => {
-  chrome.contextMenus.create({
-    id: CHECK_MENU_ID,
-    title: "Check my writing with Pen Name",
-    contexts: ["editable"],
-  });
+  void registerContextMenu();
   if (details.reason === "install") {
-    void chrome.tabs.create({ url: chrome.runtime.getURL("welcome.html") });
+    void chrome.tabs
+      .create({ url: chrome.runtime.getURL("welcome.html") })
+      .catch((error: unknown) => {
+        console.warn("Pen Name could not open the welcome page:", error);
+      });
   }
 });
 
@@ -53,20 +70,21 @@ chrome.commands.onCommand.addListener((command, tab) => {
   }
 });
 
-chrome.runtime.onMessage.addListener((message: { type?: string; text?: unknown }, sender) => {
-  if (message?.type !== "pen-name:open-pad" || typeof message.text !== "string") {
+chrome.runtime.onMessage.addListener((message: unknown, sender) => {
+  const request = openPadRequestFrom(message, sender, chrome.runtime.id);
+  if (!request) {
     return false;
   }
-  const draft: PadDraft = {
-    text: message.text,
-    tabId: sender.tab?.id ?? null,
-    frameId: sender.frameId ?? 0,
-  };
-  void chrome.storage.session.set({ padDraft: draft }).then(() =>
-    chrome.tabs.create({
-      url: chrome.runtime.getURL("pad.html?from=page"),
-      index: sender.tab ? sender.tab.index + 1 : undefined,
-    }),
-  );
+  void chrome.storage.session
+    .set({ padDraft: request.draft })
+    .then(() =>
+      chrome.tabs.create({
+        url: chrome.runtime.getURL("pad.html?from=page"),
+        index: request.tabIndex,
+      }),
+    )
+    .catch((error: unknown) => {
+      console.error("Pen Name could not open the writing pad:", error);
+    });
   return false;
 });
