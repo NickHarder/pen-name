@@ -4,23 +4,17 @@
  * the draft in `chrome.storage.session`, which lives in memory and is gone when Chrome closes.
  */
 
+import { openPadRequestFrom } from "./pad-draft.ts";
 import { CHECK_COMMAND } from "./shortcut.ts";
 
 /** The right-click item's id. */
 const CHECK_MENU_ID = "pen-name-check";
 
-/** The draft handed to the writing pad, and the tab and frame to put it back in. */
-interface PadDraft {
-  readonly text: string;
-  readonly tabId: number | null;
-  readonly frameId: number;
-}
-
 /** Open the writing pad beside a tab, for the reason in its address. */
-async function openPad(from: "page" | "blocked" | "panel", tab?: chrome.tabs.Tab): Promise<void> {
+async function openPad(from: "page" | "blocked" | "panel", tabIndex?: number): Promise<void> {
   await chrome.tabs.create({
     url: chrome.runtime.getURL(`pad.html?from=${from}`),
-    index: tab ? tab.index + 1 : undefined,
+    index: tabIndex,
   });
 }
 
@@ -37,21 +31,40 @@ async function checkWritingIn(tab: chrome.tabs.Tab, frameId = 0): Promise<void> 
   } catch {
     // Chrome's own pages, the Web Store and another site's frame can't be scripted. The person
     // asked for a check, so the pad opens and says why.
-    await openPad("blocked", tab);
+    await openPad("blocked", tab.index !== undefined ? tab.index + 1 : undefined);
+  }
+}
+
+/** Reset and register the right-click item so updates never hit duplicate-id errors. */
+async function registerContextMenu(): Promise<void> {
+  try {
+    await chrome.contextMenus.removeAll();
+    chrome.contextMenus.create(
+      {
+        id: CHECK_MENU_ID,
+        title: "Check my writing with Pen Name",
+        contexts: ["editable"],
+      },
+      () => {
+        const lastError = chrome.runtime.lastError;
+        if (lastError) {
+          console.warn("Pen Name could not create context menu:", lastError.message);
+        }
+      },
+    );
+  } catch (error) {
+    console.warn("Pen Name could not reset context menus:", error);
   }
 }
 
 chrome.runtime.onInstalled.addListener((details) => {
-  // An update finds the last version's item still there, and a second with its id is an error.
-  chrome.contextMenus.removeAll(() => {
-    chrome.contextMenus.create({
-      id: CHECK_MENU_ID,
-      title: "Check my writing with Pen Name",
-      contexts: ["editable"],
-    });
-  });
+  void registerContextMenu();
   if (details.reason === "install") {
-    void chrome.tabs.create({ url: chrome.runtime.getURL("welcome.html") });
+    void chrome.tabs
+      .create({ url: chrome.runtime.getURL("welcome.html") })
+      .catch((error: unknown) => {
+        console.warn("Pen Name could not open the welcome page:", error);
+      });
   }
 });
 
@@ -67,19 +80,22 @@ chrome.commands.onCommand.addListener((command, tab) => {
   }
 });
 
-chrome.runtime.onMessage.addListener((message: { type?: string; text?: unknown }, sender) => {
-  if (message?.type !== "pen-name:open-pad" || typeof message.text !== "string") {
+chrome.runtime.onMessage.addListener((message: unknown, sender) => {
+  const request = openPadRequestFrom(message, sender, chrome.runtime.id);
+  if (!request) {
     return false;
   }
-  if (message.text === "") {
-    void openPad("panel", sender.tab);
+  if (request.draft.text === "") {
+    void openPad("panel", request.tabIndex).catch((error: unknown) => {
+      console.error("Pen Name could not open the writing pad:", error);
+    });
     return false;
   }
-  const draft: PadDraft = {
-    text: message.text,
-    tabId: sender.tab?.id ?? null,
-    frameId: sender.frameId ?? 0,
-  };
-  void chrome.storage.session.set({ padDraft: draft }).then(() => openPad("page", sender.tab));
+  void chrome.storage.session
+    .set({ padDraft: request.draft })
+    .then(() => openPad("page", request.tabIndex))
+    .catch((error: unknown) => {
+      console.error("Pen Name could not open the writing pad:", error);
+    });
   return false;
 });

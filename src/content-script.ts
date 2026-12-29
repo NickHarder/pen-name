@@ -3,15 +3,10 @@
  * shortcut inject it through `activeTab`), never on its own. It finds the box the person is
  * writing in and opens the panel on it. Injected again on the same page, it reopens the panel.
  */
+import { putBackTextFrom } from "./pad-draft.ts";
 import { type Composer, composerOf, composerText, EDITABLE_SELECTOR } from "./page/composer.ts";
 import { Panel, type PanelOptions } from "./page/panel.ts";
 import { loadSettings } from "./settings.ts";
-
-/** A message from the writing pad: put this text back in the box. */
-interface PutBackMessage {
-  readonly type: "pen-name:put-back";
-  readonly text: string;
-}
 
 /** What the script leaves on the isolated world's global, so a second injection reuses it. */
 interface PenNameGlobal {
@@ -104,10 +99,16 @@ async function start(): Promise<void> {
       .catch((error: unknown) => console.error("Pen Name could not open:", error));
   };
   (globalThis as PenNameGlobal).penNameOpen = open;
-  chrome.runtime.onMessage.addListener((message: PutBackMessage, _sender, sendResponse) => {
-    if (message?.type === "pen-name:put-back" && typeof message.text === "string") {
+  chrome.runtime.onMessage.addListener((message: unknown, sender, sendResponse) => {
+    const text = putBackTextFrom(
+      message,
+      sender,
+      chrome.runtime.id,
+      chrome.runtime.getURL("pad.html"),
+    );
+    if (text !== null) {
       panel
-        .putBack(message.text)
+        .putBack(text)
         .then((done) => sendResponse({ done }))
         .catch(() => sendResponse({ done: false }));
       return true;

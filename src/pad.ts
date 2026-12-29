@@ -6,6 +6,7 @@
  */
 import { checkWriting, fixAll, fixTell, type WritingCheck } from "./core/check-writing.ts";
 import type { CheckOptions } from "./core/types.ts";
+import { type PadDraft, padDraftFrom } from "./pad-draft.ts";
 import { TELLS_STYLESHEET } from "./page/tells-style.ts";
 import {
   fixAllLabel,
@@ -17,13 +18,6 @@ import {
 } from "./page/tells-view.ts";
 import { checkAndRememberAvailability, rewriteInPlainVoice } from "./plain-voice-model.ts";
 import { loadSettings, type Settings } from "./settings.ts";
-
-/** The draft the panel handed over, as the service worker stored it. */
-interface PadDraft {
-  readonly text: string;
-  readonly tabId: number | null;
-  readonly frameId: number;
-}
 
 /** An element of the page by id, which the page always has. */
 function byId<Kind extends HTMLElement>(id: string): Kind {
@@ -160,7 +154,7 @@ async function start(): Promise<void> {
   }
   if (from === "page") {
     const stored = await chrome.storage.session.get("padDraft");
-    origin = (stored.padDraft as PadDraft | undefined) ?? null;
+    origin = padDraftFrom(stored.padDraft);
     await chrome.storage.session.remove("padDraft");
     if (origin) {
       draftBox.value = origin.text;
