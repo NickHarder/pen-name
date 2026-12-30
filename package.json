@@ -1,6 +1,7 @@
 {
   "name": "pen-name",
   "version": "0.2.2",
+  "license": "Apache-2.0",
   "private": true,
   "type": "module",
   "description": "A Chrome extension that points out the writing habits that could give away who wrote an anonymous post, and fixes them in your browser.",
